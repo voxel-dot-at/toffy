@@ -924,3 +924,23 @@ endif()
 SET (CPACK_TOPLEVEL_TAG ".${CMAKE_SYSTEM_NAME}-${CPACK_DEBIAN_PACKAGE_ARCHITECTURE}")
 SET (CPACK_OUTPUT_FILE_PREFIX "${CMAKE_SYSTEM_NAME}-${CPACK_DEBIAN_PACKAGE_ARCHITECTURE}")
 include (CPack)
+
+# ── Complete the public header set (2026-12-27) ──────────────────────────────────────────
+# The PUBLIC_HEADER property above only carries what each target declared, and the filter
+# modules declare almost none of it: the installed prefix shipped 38 of 68 public headers, so
+# e.g. toffy/capture/capturerFilter.hpp was absent while the installed toffy/bta/bta.hpp
+# includes it. Nothing noticed, because a stale /usr/local install (toffy 2.0.0, Nov 25)
+# happened to supply the gap -- a consumer build that "passed" was compiling against two
+# different toffys. Install every public header so the prefix is self-sufficient and the
+# standalone-header gate measures the install instead of the host. toffy_internal/ stays out:
+# those are implementation helpers, deliberately not shipped (P2-18).
+install(
+    DIRECTORY
+        modules/core/include/
+        modules/filters/include/
+        modules/bta/include/
+        libraries/include/
+    DESTINATION "include"
+    FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+    PATTERN "toffy_internal" EXCLUDE
+)
