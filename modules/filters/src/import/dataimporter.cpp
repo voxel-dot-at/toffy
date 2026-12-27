@@ -56,7 +56,7 @@ boost::property_tree::ptree DataImporter::getConfig() const
     return pt;
 }
 
-void DataImporter::updateConfig(const boost::property_tree::ptree& pt)
+int DataImporter::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -81,7 +81,7 @@ void DataImporter::updateConfig(const boost::property_tree::ptree& pt)
         } else
             _data.push_back(std::make_pair(v.first, v.second));
     }
-    return;
+    return 1;  // applied (A23: a trailing `return;` at the end of the body means the config was applied)
 }
 
 bool DataImporter::filter(const Frame& in, Frame& out)

@@ -41,7 +41,7 @@ int Nop::loadConfig(const boost::property_tree::ptree& pt) {
     return true;
 }
 
-void Nop::updateConfig(const boost::property_tree::ptree &pt) {
+int Nop::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;

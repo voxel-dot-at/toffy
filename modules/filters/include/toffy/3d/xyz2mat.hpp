@@ -31,7 +31,7 @@ namespace toffy {
             Xyz2Mat(): Filter("xyz2mat"), out_cloud("cloud") {}
             virtual ~Xyz2Mat() {}
 
-            void updateConfig(const boost::property_tree::ptree &pt);
+            int updateConfig(const boost::property_tree::ptree &pt);
 
             virtual boost::property_tree::ptree getConfig() const;
 

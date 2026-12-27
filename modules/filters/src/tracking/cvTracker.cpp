@@ -54,7 +54,7 @@ CVTracker::CVTracker()
     //tracker = cv::Tracker::create( "MIL" );
 }
 
-void CVTracker::updateConfig(const boost::property_tree::ptree &pt)
+int CVTracker::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -73,6 +73,7 @@ void CVTracker::updateConfig(const boost::property_tree::ptree &pt)
     maxMergeDistance =
         pt.get<double>("options.maxMergeDistance", maxMergeDistance);
     _render_image = pt.get<bool>("options.renderImage", _render_image);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree CVTracker::getConfig() const

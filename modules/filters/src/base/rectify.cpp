@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include "toffy/base/rectify.hpp"
 
@@ -42,7 +43,7 @@ Rectify::Rectify(): Filter(Rectify::id_name,_filter_counter),
 
 }
 
-void Rectify::updateConfig(const boost::property_tree::ptree &pt) {
+int Rectify::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -50,24 +51,15 @@ void Rectify::updateConfig(const boost::property_tree::ptree &pt) {
     Filter::updateConfig(pt);
 
     boost::optional<const boost::property_tree::ptree& > ocvo = pt.get_child_optional( "options.cameraMatrix" );
-    //cout << "options.cameraMatrix: " << pt.get<string>("options.cameraMatrix") << endl;
-    //cout << "options.distCoeffs: " << pt.get<string>("options.distCoeffs") << endl;
-    //cout << "options.fovx: " << pt.get<string>("options.fovx") << endl;
-    //cout << "options.fovy: " << pt.get<string>("options.fovy") << endl;
-    //cout << "options.dis: " << pt.get<string>("options.dis") << endl;
 
     if (ocvo.is_initialized()) {
 	if( toffy::commons::checkOCVNone(*ocvo) ) {
             boost::property_tree::ptree os;
             os.put_child("cameraMatrix",*ocvo);
             cv::FileStorage fs = commons::loadOCVnode(os);
-            cout << "OpenCV version : " << CV_VERSION << endl;
-            cout << "Major version : " << CV_MAJOR_VERSION << endl;
-            cout << "Minor version : " << CV_MINOR_VERSION << endl;
-            cout << "Subminor version : " << CV_SUBMINOR_VERSION << endl;
 
             fs["cameraMatrix"] >> _cameraMatrix;
-            cout << "_cameraMatrix : " << _cameraMatrix << endl;
+    toffy::log::debug() << "_cameraMatrix : " << _cameraMatrix << endl;
             fs.release();
 	} else
             toffy::log::debug() << "Node cameraMatrix is not opencv.";
@@ -92,6 +84,7 @@ void Rectify::updateConfig(const boost::property_tree::ptree &pt) {
     _in_distCoeffs = pt.get<string>("inputs.distCoeffs",_in_distCoeffs);
 
     _out_img = pt.get<string>("outputs.img",_out_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Rectify::getConfig() const {

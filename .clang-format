@@ -56,7 +56,14 @@ BreakBeforeTernaryOperators: true
 BreakConstructorInitializersBeforeComma: false
 BreakConstructorInitializers: BeforeColon
 BreakAfterJavaFieldAnnotations: false
-BreakStringLiterals: true
+# false, deliberately. With true, clang-format re-splits an author-written
+# adjacent-literal boundary mid-word: the message at
+# filter_helpers.hpp `parseFormatString` (`"...the only argument supplied "` /
+# `"is the frame counter (an int)"`) comes back as three literals with `"supplied "`
+# alone on a line. Measured on modules/core: one site is affected either way, so the
+# setting changes nothing about the churn and everything about whether the result reads
+# like someone chose the breaks. Log and error text also stays greppable.
+BreakStringLiterals: false
 ColumnLimit:     80
 CommentPragmas:  '^ IWYU pragma:'
 QualifierAlignment: Leave

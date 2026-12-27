@@ -30,8 +30,7 @@
 
 #include "toffy/filter.hpp"
 
-namespace toffy
-{
+namespace toffy {
 /**
  * @brief Runs one Filter in its own thread; a "lane" of a ParallelFilter.
  * @ingroup Core
@@ -168,7 +167,7 @@ class FilterThread
      */
     std::mutex qMtx;
 
-    std::list<Frame*> inQ;  ///< Frames waiting to be run through the filter.
+    std::list<Frame*> inQ;   ///< Frames waiting to be run through the filter.
     std::list<Frame*> outQ;  ///< Processed frames waiting for their owner.
 
     std::condition_variable inCond;   ///< Signalled when inQ becomes non-empty.

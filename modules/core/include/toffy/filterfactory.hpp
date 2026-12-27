@@ -30,8 +30,7 @@
 // No export macro on FilterFactory below: DLLExport went first, and the TOFFY_EXPORT
 // that replaced it went too -- it expanded to a no-op (P3-10).
 
-namespace toffy
-{
+namespace toffy {
 
 /**
  * @brief type signature for functions returning new a filter of an
@@ -83,13 +82,12 @@ typedef Filter* (*CreateFilterFn)(void);
  */
 class FilterFactory
 {
-
-public:
+   public:
     /**
      * @brief Singleton accesor
      * @return FilterFactory *
      */
-    static FilterFactory * getInstance();
+    static FilterFactory* getInstance();
 
     /**
      * @brief Delete all filters
@@ -108,7 +106,7 @@ public:
      * factory keeps a weak index entry so getFilter(name) can find it while
      * it lives (P2-5).
      */
-    FilterPtr createFilter(const std::string& type, std::string name="");
+    FilterPtr createFilter(const std::string& type, std::string name = "");
 
     /**
      * @brief Forget the filter registered under this name
@@ -121,7 +119,6 @@ public:
      * teardown; it stays for callers that want the name released early.
      */
     int deleteFilter(std::string name);
-
 
     /**
      * @brief Change the filter checking that it is unique
@@ -136,7 +133,8 @@ public:
      * control block and two owners deleting it, which is the bug this whole
      * change is removing.
      */
-    int renameFilter(const FilterPtr& f, const std::string& oldName, const std::string& newName);
+    int renameFilter(const FilterPtr& f, const std::string& oldName,
+                     const std::string& newName);
 
     /**
      * @brief Access to filters globaly
@@ -147,7 +145,7 @@ public:
      * (a FilterBank's pipeline, or a FilterPtr of your own) owns the filter.
      * Keep a FilterPtr if you need to hold it across a remove().
      */
-    Filter * getFilter(const std::string& name) const;
+    Filter* getFilter(const std::string& name) const;
 
     /**
      * @brief Check if a filter exist
@@ -157,7 +155,7 @@ public:
      * "Exist" means registered *and* still owned by something: an index entry
      * whose owner has gone is not a filter and is reported as missing.
      */
-    bool  findFilter(std::string name) const;
+    bool findFilter(std::string name) const;
 
     /**
      * @brief Get a list of all filter of a type
@@ -165,16 +163,14 @@ public:
      * @param vec [out] The list of found filters
      * @return Positive number of found filters, negative or 0 if none found
      */
-    int getFiltersByType(const std::string& type,
-			 std::vector<Filter *> &vec);
+    int getFiltersByType(const std::string& type, std::vector<Filter*>& vec);
 
     /**
      * @brief Register a filter creation function with a name.
      * @param name
      * @param fn
      */
-    static void registerCreator( std::string name, CreateFilterFn fn);
-
+    static void registerCreator(std::string name, CreateFilterFn fn);
 
     /**
      * @brief Unregister a filter creation function
@@ -206,11 +202,10 @@ public:
      *
      * Nothing in toffy calls it any more.
      */
-    void clearCreators() {creators.clear();}
+    void clearCreators() { creators.clear(); }
 
-private:
-
-    static FilterFactory *uniqueFactory; ///< Singleton
+   private:
+    static FilterFactory* uniqueFactory;  ///< Singleton
     /**
      * @brief Index of every filter the factory has created, by id or name.
      *
@@ -219,12 +214,13 @@ private:
      * lookups above can answer "no such filter" instead of handing back a
      * pointer to freed memory.
      */
-    static boost::container::flat_map<std::string, std::weak_ptr<Filter> > _filters;
-    FilterFactory(); ///< Singleton
+    static boost::container::flat_map<std::string, std::weak_ptr<Filter> >
+        _filters;
+    FilterFactory();  ///< Singleton
 
     /**
      * @brief Contains a list of filter creators which could be modify runtime.
      */
     static boost::container::flat_map<std::string, CreateFilterFn> creators;
 };
-}
+}  // namespace toffy

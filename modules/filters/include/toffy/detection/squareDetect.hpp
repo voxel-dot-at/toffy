@@ -41,7 +41,7 @@ public:
     bool filter(const Frame& in, Frame& out);
 
     virtual boost::property_tree::ptree getConfig() const;
-    virtual void updateConfig(const boost::property_tree::ptree &pt);
+    virtual int updateConfig(const boost::property_tree::ptree &pt);
 
 private:
     std::string in_depth, ///< depth input mat

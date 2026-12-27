@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include <toffy/filterfactory.hpp>
+#include <toffy/logging.hpp>
 
 #if OPENCV_TRACKING
 #  include <toffy/tracking/cvTracker.hpp>
@@ -26,7 +27,7 @@ toffy::Filter* CreateCVTracker(void)
 void initFilters(FilterFactory& factory)
 {
     using namespace std;
-    cout << "toffy::tracking::initFilters()" << endl;
+    toffy::log::debug() << "toffy::tracking::initFilters()" << endl;
 #if OPENCV_TRACKING
     factory.registerCreator(CVTracker::id_name, CreateCVTracker);
 #endif

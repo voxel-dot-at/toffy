@@ -36,9 +36,28 @@ public:
 
     virtual int loadConfig(const boost::property_tree::ptree& pt);
 
+    /**
+     * @brief The reason that `loadConfig()`'s `0` has no room for.
+     *
+     * `loadConfig()` rejects a bad `options/amplPattern` / `options/depthPattern` by
+     * logging a real explanation and returning `0`. That sentence reaches the log and
+     * nowhere else: the bank, the Controller and any UI see "0". This override is what
+     * making `Filter::tryLoadConfig` virtual buys -- it calls through to the base for
+     * the legacy conversion (so `0`-is-a-warning stays defined in exactly one place)
+     * and then puts the explanation into the report.
+     *
+     * Re-checking rather than remembering is deliberate: `loadConfig()` keeps the
+     * previous pattern when it rejects a new one, so the requested value survives only
+     * in the property tree. `validSequencePattern()` is the same single validator
+     * (`P3-6` unified the two copies that used to exist), so the two paths cannot
+     * disagree about what is valid.
+     */
+    toffy::ConfigReport tryLoadConfig(
+        const boost::property_tree::ptree& pt) override;
+
     virtual boost::property_tree::ptree getConfig() const;
 
-    virtual void updateConfig(const boost::property_tree::ptree &pt);
+    virtual int updateConfig(const boost::property_tree::ptree &pt);
 
     virtual bool filter(const Frame& in, Frame& out);
 

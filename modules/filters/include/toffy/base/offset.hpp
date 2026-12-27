@@ -43,7 +43,7 @@ class OffSet : public Filter
 
     //virtual int loadConfig(const boost::property_tree::ptree& pt);
     virtual boost::property_tree::ptree getConfig() const;
-    virtual void updateConfig(const boost::property_tree::ptree& pt);
+    virtual int updateConfig(const boost::property_tree::ptree& pt);
 
     // P3-3: const-only override, reached through the base's non-const filter().
     // The override keyword is load-bearing: P2-12 must fail to compile here

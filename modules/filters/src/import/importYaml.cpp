@@ -50,7 +50,7 @@ boost::property_tree::ptree ImportYaml::getConfig() const
     return pt;
 }
 
-void ImportYaml::updateConfig(const boost::property_tree::ptree& pt)
+int ImportYaml::updateConfig(const boost::property_tree::ptree& pt)
 {
     LOG(debug) << __FUNCTION__ << " " << id();
 
@@ -64,6 +64,7 @@ void ImportYaml::updateConfig(const boost::property_tree::ptree& pt)
     prefix = pt.get("options.prefix", path);
     start = pt.get("options.start", start);
     counter = start;
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool ImportYaml::filter(const Frame& in, Frame& out)

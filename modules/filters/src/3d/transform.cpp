@@ -120,7 +120,7 @@ boost::property_tree::ptree Transform::getConfig() const
     return pt;
 }
 
-void Transform::updateConfig(const boost::property_tree::ptree &pt) 
+int Transform::updateConfig(const boost::property_tree::ptree &pt) 
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
@@ -169,4 +169,5 @@ void Transform::updateConfig(const boost::property_tree::ptree &pt)
     _out_cloud = pt.get("outputs.cloud", _out_cloud);
 
 
+    return 1;  // applied (A23: updateConfig reports a result)
 }

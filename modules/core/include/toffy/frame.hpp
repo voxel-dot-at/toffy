@@ -29,7 +29,6 @@
 #include <pcl/point_types.h>
 #endif
 
-
 // No export macro on anything in this header. DLLExport went first; the TOFFY_EXPORT
 // that replaced it went too (P3-10), because it expanded to
 // __attribute__((visibility("default"))) on both sides of a `toffy_EXPORTS` test that
@@ -178,9 +177,15 @@ class Frame
     void addData(std::string key, double v) { addData(key, v, Double); }
 
 #if PCL_FOUND
-    void addData(std::string key, pclCloudXyzPtr v) { addData(key, v, CloudXyz); }
+    void addData(std::string key, pclCloudXyzPtr v)
+    {
+        addData(key, v, CloudXyz);
+    }
 
-    void addData(std::string key, pclCloudXyzRgbPtr v) { addData(key, v, CloudXyzRgb); }
+    void addData(std::string key, pclCloudXyzRgbPtr v)
+    {
+        addData(key, v, CloudXyzRgb);
+    }
 #endif
 
     /**
@@ -342,7 +347,7 @@ class Frame
      *
      *  A deprecated alias rather than a clean rename, which is what `stedBackward`
      *  got. The difference is evidence, not taste: nothing outside toffy called
-     *  `stedBackward`, whereas `becom-knapp-wurthbox` calls this one twice
+     *  `stedBackward`, whereas the camera-stack application calls this one twice
      *  (`src/toffy/colorbox.cpp`, `src/toffy/colorblob.cpp`). An alias costs one
      *  inline function and lets that consumer move on its own schedule; a bare
      *  rename would make the next toffy tag fail someone else's build for a
@@ -426,7 +431,8 @@ inline pclCloudXyzPtr Frame::getpclCloudXyzPtr(const std::string& key) const
     return m;
 }
 
-inline pclCloudXyzRgbPtr Frame::getpclCloudXyzRgbPtr(const std::string& key) const
+inline pclCloudXyzRgbPtr Frame::getpclCloudXyzRgbPtr(
+    const std::string& key) const
 {
     pclCloudXyzRgbPtr m = boost::any_cast<pclCloudXyzRgbPtr>(getData(key));
     return m;

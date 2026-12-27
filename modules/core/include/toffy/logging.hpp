@@ -55,7 +55,8 @@ namespace log {
  * untouched, and they make `toffy::log::debug()` and `level::debug` read the
  * same way.
  */
-enum class level {
+enum class level
+{
     trace = 0,
     debug = 1,
     info = 2,
@@ -84,8 +85,9 @@ class logger;
  *     sites are `debug` and P2-8 had to remove three log calls off the
  *     per-frame path.
  */
-class record {
-public:
+class record
+{
+   public:
     record(const logger& owner, level lvl);
 
     /** Writes the record. Never throws: a log line must not break a pipeline. */
@@ -96,7 +98,8 @@ public:
     record& operator=(const record&) = delete;
 
     template <typename T>
-    record& operator<<(T&& value) {
+    record& operator<<(T&& value)
+    {
         if (on_) {
             buffer() << std::forward<T>(value);
         }
@@ -112,19 +115,21 @@ public:
      * a record that could not take one would not be a drop-in for the stream
      * `BOOST_LOG_TRIVIAL` handed back.
      */
-    record& operator<<(std::ostream& (*manip)(std::ostream&)) {
+    record& operator<<(std::ostream& (*manip)(std::ostream&))
+    {
         if (on_) {
             buffer() << manip;
         }
         return *this;
     }
 
-private:
+   private:
     /// The buffer, created on the first thing actually streamed. A record whose
     /// level is off never gets here, which is the point: constructing a
     /// std::ostringstream is not free and 455 of toffy's 658 log sites are
     /// `debug`.
-    std::ostringstream& buffer() {
+    std::ostringstream& buffer()
+    {
         if (!buf_) {
             buf_.reset(new std::ostringstream());
         }
@@ -152,8 +157,9 @@ private:
  * Instances are held by the channel table and are cheap to copy: a `logger` is
  * a handle to stable storage, so holding one in a member is safe.
  */
-class logger {
-public:
+class logger
+{
+   public:
     /**
      * @brief Look up (creating on first use) a channel.
      *
@@ -194,7 +200,7 @@ public:
      */
     void emit(level lvl, const std::string& text) const;
 
-private:
+   private:
     /** A handle is a name and nothing else: the levels belong to the backend,
      *  not to us. `get()` and `root()` are the only entrances. */
     explicit logger(std::string name);
@@ -206,7 +212,10 @@ private:
 inline const logger& root() { return logger::root(); }
 
 /** @brief Look up a channel by dotted name. */
-inline const logger& getLogger(const std::string& name) { return logger::get(name); }
+inline const logger& getLogger(const std::string& name)
+{
+    return logger::get(name);
+}
 
 inline record trace() { return root().trace(); }
 inline record debug() { return root().debug(); }
@@ -236,7 +245,8 @@ const char* name(level lvl);
  * bug P2-8 removed, when a per-filter method was reconfiguring the whole
  * process three times per child per frame.
  */
-struct config {
+struct config
+{
     /**
      * @brief Minimum severity that is emitted.
      *
@@ -267,7 +277,7 @@ struct config {
 /**
  * @brief Apply `cfg`. Repeatable: the level follows the last call.
  *
- * A file sink is installed at most once per process, because the Boost.Log
+ * A file sink is installed at most once per process, because the log4cplus
  * core exposes no way to enumerate or replace the sinks already registered;
  * calling init() twice with `fileSink` changes the level and says so.
  */

@@ -1,5 +1,6 @@
 add_library(toffy_core OBJECT 
     btaFrame.cpp
+    config_report.cpp
     controller.cpp
     filter.cpp
     filterbank.cpp

@@ -70,3 +70,7 @@ modules/control/server/uri-grammar/config.log
 !tests/xml/csv/*.csv
 
 .dirstamp
+# Artifacts of running the workflow steps locally (tools/ci-local.sh): the installed-headers job
+# installs into $PWD/stage and the formatting job writes format-check.log. Neither is source.
+/stage/
+format-check.log

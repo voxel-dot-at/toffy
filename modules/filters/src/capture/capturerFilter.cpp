@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <map>
+#include <toffy/logging.hpp>
 #include <ctime>
 #include <iostream>
 // M_PI is used by deg2rad() below. It used to be pulled in from an `#ifdef MSVC` block
@@ -46,7 +47,6 @@ boost::property_tree::ptree CapturerFilter::getConfig() const
 {
     boost::property_tree::ptree pt;
     //boost::property_tree::ptree bta;
-    //std::cout << "bta::getConfig "<<endl;
 
     pt = Filter::getConfig();
 
@@ -254,7 +254,7 @@ void CapturerFilter::playback(const bool &pb) {
     _playBack = pb;
 }
 
-void CapturerFilter::updateConfig(const boost::property_tree::ptree &pt)
+int CapturerFilter::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
@@ -266,7 +266,7 @@ void CapturerFilter::updateConfig(const boost::property_tree::ptree &pt)
 
     _loadPath = pt.get<std::string>("options.loadPath",_loadPath);
     boost::trim(_loadPath);
-    std::cout << "LP:::::: [[" << _loadPath << "]] " << std::endl;
+    toffy::log::debug() << "LP:::::: [[" << _loadPath << "]] " << std::endl;
     loadPath(_loadPath);
     _savePath = pt.get<std::string>("options.savePath",_savePath);
     boost::trim(_savePath);
@@ -310,9 +310,15 @@ void CapturerFilter::updateConfig(const boost::property_tree::ptree &pt)
 
     } catch (const std::exception& ex) {
 	toffy::log::debug() << "Camera pose definition values wrong. Ex:" << ex.what();
-	return;
+	// A23: -1, not the old bare `return;`. This path caught an exception while
+	// reading the pose values, so the configuration was NOT applied and the reason
+	// is "the values were wrong" -- which is the convention's < 0 case, not the
+	// "nothing to apply" case that 0 now means. It is the only bare `return;` in any
+	// updateConfig body in the tree (measured), so this is the whole of that decision.
+	return -1;
     }
 
+    return 1;  // applied (A23: updateConfig reports a result)
     }
 
 

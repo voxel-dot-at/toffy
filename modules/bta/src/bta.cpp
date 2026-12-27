@@ -18,6 +18,7 @@
 #include <opencv2/imgproc.hpp>
 
 #include <toffy/bta/bta.hpp>
+#include <toffy/logging.hpp>
 #include <toffy/filter_helpers.hpp>
 #include <toffy/bta/BtaWrapper.hpp>
 
@@ -154,7 +155,7 @@ int Bta::loadConfig(const boost::property_tree::ptree& pt)
     return 1;
 }
 
-void Bta::updateConfig(const boost::property_tree::ptree& pt)
+int Bta::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -183,6 +184,7 @@ void Bta::updateConfig(const boost::property_tree::ptree& pt)
         cam.reset(new cam::P230());
     }
     update = true;
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Bta::getConfig() const
@@ -358,7 +360,7 @@ int Bta::connect()
             // sensor->setLibParam(param, f);
             param = BTA_LibParamStreamTotalFrameCount;
             sensor->getLibParam(param, f);
-            cout << "BTA_LibParamStreamTotalFrameCount: " << f << endl;
+    toffy::log::debug() << "BTA_LibParamStreamTotalFrameCount: " << f << endl;
             // endFile(f-1);
             // beginFile(0);
             // cnt(beginFile()-1);
@@ -426,7 +428,7 @@ void Bta::playback(const bool& pb)
         sensor->setLibParam(param, f);
         param = BTA_LibParamStreamTotalFrameCount;
         sensor->getLibParam(param, f);
-        cout << "BTA_LibParamStreamTotalFrameCount: " << f << endl;
+    toffy::log::debug() << "BTA_LibParamStreamTotalFrameCount: " << f << endl;
         endFile(f-1);
         beginFile(0);
         cnt(beginFile()-1);
@@ -474,9 +476,6 @@ int Bta::loadPath(const std::string& newPath)
 void Bta::savePath(const std::string& newPath)
 {
     toffy::log::debug() << __FUNCTION__;
-    // The old line printed `fs::is_regular_file(fsPath)` to stdout with cout;
-    // kept as-is (cout and all) so this change moves nothing but the backend.
-    std::cout << "is regular: " << fsx::isRegularFile(newPath) << std::endl;
     if (fsx::extension(newPath) == ".bltstream") {
         setSavePath(newPath);
         // bta_stream = true;
@@ -491,7 +490,7 @@ void Bta::save(const bool& save)
 {
     toffy::log::debug() << __FUNCTION__;
     if (save == true) {
-        cout << "PATH::: " << getSavePath() << endl;
+        toffy::log::debug() << "BTA save path: " << getSavePath();
         long int _saveTimeStamp;
         // POSIX only: toffy has no Windows build (P2-2, cleanup/findings/build.md). The
         // boost::posix_time half of this was never compiled -- MSVC is not defined for the
@@ -528,7 +527,7 @@ void Bta::save(const bool& save)
 
         strPath(newPath);
 
-        cout << "PATH::: " << strPath() << endl;
+        toffy::log::debug() << "BTA save path: " << strPath();
         if (this->isConnected()) sensor->startGrabbing(strPath());
         setSave(save);
     } else {

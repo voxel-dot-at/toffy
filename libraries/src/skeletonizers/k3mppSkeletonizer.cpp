@@ -1,4 +1,5 @@
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
@@ -8,6 +9,23 @@
 #include <opencv2/ml/ml.hpp>
 
 #include "toffy/skeletonizers/k3mppSkeletonizer.hpp"
+
+namespace {
+
+/// One channel per translation unit, named `toffy.skeletonizers.K3MPPSkeletonizer`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.skeletonizers.K3MPPSkeletonizer");
+    return *lg;
+}
+
+}  // namespace
+
 
 const bool trc=false;
 
@@ -140,11 +158,11 @@ void K3MPPSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
     lines.copyTo(Input);
     Borders.copyTo(skel);
     if(Debugging){
-        cout << "K3MPPSkeletonizer : Computing thickness"<< endl;
+        log_channel().debug() << "K3MPPSkeletonizer : Computing thickness";
     }
     computeThickness(Input);
     if(Debugging){
-        cout << "K3MPPSkeletonizer : Skeletonizing" <<endl;
+        log_channel().debug() << "K3MPPSkeletonizer : Skeletonizing";
     }
     Mat m;
     //imshow("k3m PRE SKEL", skel>0 );
@@ -196,20 +214,14 @@ void K3MPPSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
     if (trc) imshow("phase X SKEL",skel ); 
 
     if(Debugging){
-        cout << "K3MPPSkeletonizer : Prepare for Tracing"<< endl;
+        log_channel().debug() << "K3MPPSkeletonizer : Prepare for Tracing";
     }
     readyToTrace(skel);
     
     if(Debugging){
-        cout << "K3MPPSkeletonizer : Skeletonization finished" << endl;
+        log_channel().debug() << "K3MPPSkeletonizer : Skeletonization finished";
     }
 }
-/*
-void K3MPPSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}
-*/
 Skeletonizer *K3MPPSkeletonizer::Create()
 {
     return new K3MPPSkeletonizer();
@@ -284,8 +296,6 @@ void K3MPPSkeletonizer::markborder(const cv::Mat &mat){
             //If weight in A0 then it's a border
 
 
-	    if (weight < 255)
-	    cout << " ... " << j << "x"<<i<<"\t"<< weight << "\t" << hex << weight << " " << " " <<A0[weight] << dec << endl ; 
             if(A0[weight]){
                 Borders.at<uchar>(i,j) = 1;
             }
@@ -437,7 +447,6 @@ bool K3MPPSkeletonizer::phaseSingle(cv::Mat mat, cv::Mat& out, bool* lookup)
             if(lookup[weight]){
                 toReturn = true;
                 out.at<uchar>(i,j) = 0;
-		cout << " " << i << "x" << j << endl;
 	    } else {
                 out.at<uchar>(i,j) = 1;
 	    }
@@ -491,9 +500,7 @@ bool K3MPPSkeletonizer::phaseSingle(cv::Mat& mat, bool* lookup)
                 toReturn = true;
                 //mat.at<uchar>(i,j) = 0;
 		cur[j] = 0;
-		if (trc) cout << " xx " << i << "x" << j << " " << hex << weight << dec << endl;
 	    } else {
-		if (trc) cout << " keep " << i << "x" << j << " " << hex << weight << dec << endl;
 	    }
 	}
     }

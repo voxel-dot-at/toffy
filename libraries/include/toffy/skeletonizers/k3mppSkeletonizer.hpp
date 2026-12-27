@@ -36,7 +36,6 @@ public:
     //IN (lines): A Grayscale Thresolded picture (0 = BG, Other = Objects)
     //OUT (skel): A Grayscale Skeletonized picture (0 = BG, 1 = Skeleton)
     virtual void skeletonize(const cv::Mat& lines, cv::Mat& skel);
-    //virtual void configure(const rapidjson::Value& configObject);
     static Skeletonizer * Create();
 
 private:

@@ -1,4 +1,5 @@
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
@@ -8,6 +9,23 @@
 #include <opencv2/ml/ml.hpp>
 
 #include "toffy/skeletonizers/thickSkeletonizer.hpp"
+
+namespace {
+
+/// One channel per translation unit, named `toffy.skeletonizers.ThickSkeletonizer`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.skeletonizers.ThickSkeletonizer");
+    return *lg;
+}
+
+}  // namespace
+
 
 using namespace std;
 using namespace cv;
@@ -29,13 +47,13 @@ void ThickSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel)
 	/* compute region thicknesses
 	 ****************************/
     if(Debugging){
-        cout << "ThickSkeletonizer : Computing thickness" << endl;
+        log_channel().debug() << "ThickSkeletonizer : Computing thickness";
     }
     lines.copyTo(Input);
     computeThickness(lines, thickness);
 
     if(Debugging){
-        cout << "ThickSkeletonizer : skeletonizing" << endl;
+        log_channel().debug() << "ThickSkeletonizer : skeletonizing";
     }
     skeleton_1st_pass = lines.clone();
     // switched to erosion.
@@ -54,7 +72,7 @@ max_merged = lines;
     do {
     	n = skel_once(max_merged,skel);
         if(Debugging){
-            cout << "\t => iter " << c << ": removed " << n << endl;
+            log_channel().trace() << "\t => iter " << c << ": removed " << n;
 	    t[0]='0'+c;
 	    imshow(t,skel>0);
         }
@@ -62,13 +80,13 @@ max_merged = lines;
     	max_merged = skel.clone();
     } while (n);
     if(Debugging){
-        cout << "ThickSkeletonizer : merging" << endl;
+        log_channel().debug() << "ThickSkeletonizer : merging";
     }
     mergeMax(thickness, skel);
 
     skeleton_merged = skel.clone();
     if(Debugging){
-        cout << "ThickSkeletonizer : Skeletonizing Finished" << endl;
+        log_channel().debug() << "ThickSkeletonizer : Skeletonizing Finished";
     }
 
 }
@@ -605,9 +623,3 @@ int ThickSkeletonizer::skel_once(const Mat& in, Mat& skel) {
     return removed;
 }
 
-/*
-void ThickSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}
-*/

@@ -72,7 +72,7 @@ boost::property_tree::ptree ObjectTrack::getConfig() const
     return pt;
 }
 
-void ObjectTrack::updateConfig(const boost::property_tree::ptree& pt)
+int ObjectTrack::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -87,6 +87,7 @@ void ObjectTrack::updateConfig(const boost::property_tree::ptree& pt)
     _out_vec = pt.get<string>("outputs.vec", _out_vec);
 
     updateScript = pt.get<string>("options.script", updateScript);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool ObjectTrack::filter(const Frame& in, Frame& out)

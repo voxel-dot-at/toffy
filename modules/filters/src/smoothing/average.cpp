@@ -168,7 +168,7 @@ boost::property_tree::ptree Average::getConfig() const
     return pt;
 }
 
-void Average::updateConfig(const boost::property_tree::ptree &pt) {
+int Average::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     Filter::updateConfig(pt);
@@ -180,4 +180,5 @@ void Average::updateConfig(const boost::property_tree::ptree &pt) {
     _out_img = pt.get("outputs.img", _out_img);
 
     LOG(debug) << "averaging " << _size << " " << _in_img << " -> " << _out_img;
+    return 1;  // applied (A23: updateConfig reports a result)
 }

@@ -62,7 +62,7 @@ int Merge::loadConfig(const boost::property_tree::ptree& pt) {
     return true;
 }
 
-void Merge::updateConfig(const boost::property_tree::ptree &pt)
+int Merge::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
@@ -81,6 +81,7 @@ void Merge::updateConfig(const boost::property_tree::ptree &pt)
     _out_cloud = pt.get<string>("outputs.cloud", _out_cloud);
 
 
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Merge::getConfig() const

@@ -25,9 +25,7 @@
 #include "toffy/filterbank.hpp"
 #include "toffy/filterThread.hpp"
 
-
-namespace toffy
-{
+namespace toffy {
 class Mux;
 
 /**
@@ -37,9 +35,8 @@ class Mux;
  */
 class ParallelFilter : public FilterBank
 {
-public:
-
-    static const std::string id_name; ///< Const with the filter type
+   public:
+    static const std::string id_name;  ///< Const with the filter type
 
     ParallelFilter() : FilterBank(id_name, _filter_counter) {}
 
@@ -51,7 +48,6 @@ public:
      * @return true if processing worked, false on error
      */
     virtual bool filter(const Frame& in, Frame& out);
-
 
     /**
      * @brief initialize the threads and supply them with input frames
@@ -68,12 +64,12 @@ public:
      */
     virtual void stop();
 
-protected:
+   protected:
     /**
      * @brief Handles the parallel filters elements
      * @param confFile
      * @param it
-     * @return Positive on success, Negative or 0 if failed
+     @return the A23 result integer (see toffy::Filter::loadConfig): 1 the item was handled, -1 it could not be -- an unknown filter type or a failed <filterGroup> -- and no 0 is returned. The 0 this comment used to mention as a failure came from the "could not instantiate" path, which returns -1 now.
      *
      *
      * Reads through a configFile node and checks the known parallel filter
@@ -83,11 +79,12 @@ protected:
      *  It creates a list of filterBanks that will be execute in parallel.
      *
      */
-    virtual int handleConfigItem(const std::string& confFile,
-				 const boost::property_tree::ptree::const_iterator& it);
+    virtual int handleConfigItem(
+        const std::string& confFile,
+        const boost::property_tree::ptree::const_iterator& it);
 
-private:
-    static std::size_t _filter_counter; ///< Internal Filter counter
+   private:
+    static std::size_t _filter_counter;  ///< Internal Filter counter
 
     /**
      * @brief Container for all parallel filter threads.
@@ -110,4 +107,4 @@ private:
      */
     Mux* mux = nullptr;
 };
-}
+}  // namespace toffy

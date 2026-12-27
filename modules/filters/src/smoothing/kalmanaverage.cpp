@@ -60,7 +60,7 @@ pt.get_child(this->type());
 }
 */
 
-void KalmanAverage::updateConfig(const boost::property_tree::ptree& pt)
+int KalmanAverage::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -75,6 +75,7 @@ void KalmanAverage::updateConfig(const boost::property_tree::ptree& pt)
     measurementNoiseCov =
         pt.get<float>("options.measurementNoiseCov", measurementNoiseCov);
     skipZeros = pt.get<bool>("options.skipZeros", skipZeros);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree KalmanAverage::getConfig() const

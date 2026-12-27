@@ -63,7 +63,7 @@ boost::property_tree::ptree Mask::getConfig() const
     return pt;
 }
 
-void Mask::updateConfig(const boost::property_tree::ptree &pt)
+int Mask::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -98,6 +98,7 @@ void Mask::updateConfig(const boost::property_tree::ptree &pt)
     _in_depth = pt.get<string>("inputs.depth", _in_depth);
     _in_ampl = pt.get<string>("inputs.ampl", _in_ampl);
     _out_mask = pt.get<string>("outputs.mask", _out_mask);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool Mask::filter(const Frame &in, Frame &out)

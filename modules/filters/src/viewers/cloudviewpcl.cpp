@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <opencv2/core.hpp>
+#include <toffy/logging.hpp>
 
 #include <system_error>
 #include <thread>
@@ -70,7 +71,7 @@ boost::property_tree::ptree CloudViewPCL::getConfig() const
     return pt;
 }
 
-void CloudViewPCL::updateConfig(const boost::property_tree::ptree &pt)
+int CloudViewPCL::updateConfig(const boost::property_tree::ptree &pt)
 {
     using namespace boost::property_tree;
 
@@ -86,7 +87,7 @@ void CloudViewPCL::updateConfig(const boost::property_tree::ptree &pt)
 
 	if (it->first != "<xmlcomment>") {
 	    _cloudNames.push_back( it->second.data() );
-        cout << "CloudViewPCL::updateConfig() Listening for cloud " << it->second.data() << endl;
+    toffy::log::debug() << "CloudViewPCL::updateConfig() Listening for cloud " << it->second.data() << endl;
 	    pcl::PCLPointCloud2Ptr p(new pcl::PCLPointCloud2());
 	    _clouds.push_back( p );
 	}
@@ -197,14 +198,9 @@ bool CloudViewPCL::filter(const Frame &in, Frame& out)
     pcl::PCLPointCloud2Ptr planar;
 
     bool update=false;
-    //cout << "cloudNames.size(): " << _cloudNames.size() << endl;
-    //cout << "_clouds.size(): " << _clouds.size() << endl;
     for (size_t i=0;i<_cloudNames.size();i++) {
 	if ( in.hasKey(_cloudNames[i])) {
-	    //cout << "_cloudNames[i]: " << _cloudNames[i] << endl;
 	    planar = boost::any_cast<pcl::PCLPointCloud2Ptr>(in.getData(_cloudNames[i]));
-	    //cout << "planar: " << planar->header << endl;
-	    //cout << "planar: " << planar->height << endl;
 	    *_clouds[i] = *planar;
 	    update = true;
 	}

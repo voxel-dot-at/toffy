@@ -50,7 +50,7 @@ boost::property_tree::ptree Xyz2Mat::getConfig() const
     return pt;
 }
 
-void Xyz2Mat::updateConfig(const boost::property_tree::ptree& pt)
+int Xyz2Mat::updateConfig(const boost::property_tree::ptree& pt)
 {
     using namespace boost::property_tree;
 
@@ -60,6 +60,7 @@ void Xyz2Mat::updateConfig(const boost::property_tree::ptree& pt)
     pt_optional_get_default(pt, "options.min", min, 0);
     pt_optional_get_default(pt, "options.max", max, 2000);
     pt_optional_get_default(pt, "outputs.cloud", out_cloud, out_cloud);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool Xyz2Mat::filter(const Frame& in, Frame& out)

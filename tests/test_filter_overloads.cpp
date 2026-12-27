@@ -308,6 +308,22 @@ TEST(FilterOverloadP212, FilterVtableLayoutIsPinned)
     EXPECT_EQ(32, vtableByteOffset(&toffy::Filter::getState)
                      - vtableByteOffset(&toffy::Filter::loadConfig))
         << "a virtual appeared, or vanished, between loadConfig() and getState()";
+
+    // `Filter::tryLoadConfig` (A23) is the one virtual added since this layout was
+    // pinned, and it is the reason the test grew an absolute pin at the *end* of
+    // the table. Every offset above sits before anything appended, so an appended
+    // virtual -- the one shape that is invisible to gap checks -- would have left
+    // this test green while shifting nothing it looked at and moving the class's
+    // vtable length. `tools/vtable_slots.py` pins the count; this pins the position.
+    // 14 declarations, but 15 vtable entries: the Itanium ABI gives a destructor
+    // two slots (complete-object and deleting). So the last declaration lands at
+    // index 14 -- measured, not derived, which is the point of pinning it.
+    EXPECT_EQ(112, vtableByteOffset(&toffy::Filter::tryLoadConfig))
+        << "index 14 of 15 entries: 14 declarations, destructor occupying two";
+    EXPECT_GT(vtableByteOffset(&toffy::Filter::tryLoadConfig),
+              vtableByteOffset(&toffy::Filter::getState))
+        << "an appended virtual must land after every pinned one, or it is not an "
+           "append and the gaps above are the wrong test for it";
 }
 
 TEST(FilterOverloadP212, ConstFilterReferenceCannotCallFilter)

@@ -19,7 +19,6 @@
 #include <system_error>
 #include <thread>
 
-
 #include <toffy/controller.hpp>
 #include <toffy/parallelFilter.hpp>
 #include <toffy/common/plugins.hpp>
@@ -61,6 +60,9 @@ Controller::Controller() : baseFilterBank(NULL), _state(Controller::IDLE)
         throw std::runtime_error(
             "Controller: FilterFactory could not create the base FilterBank");
     baseFilterBank->bank(NULL);
+    // X5: the first snapshot exists before the first run, so frameSnapshot()
+    // never returns null and a reader can inspect an idle Controller.
+    publishFrame();
 }
 
 Controller::~Controller()
@@ -149,6 +151,11 @@ bool Controller::run(Controller::state newState, bool singleStep)
         if (backwards) f.addData("backward", true);
         baseFilterBank->filter(f, f);
         if (backwards) f.removeData("backward");
+        // X5: a step is published too -- stepForward()/stepBackward() are exactly
+        // what a remote UI drives, and a step nobody can read is not a step.
+        // Published after the "backward" marker is removed, so no snapshot ever
+        // carries toffy's internal per-iteration flag; see frameSnapshot().
+        publishFrame();
         for (size_t i = 0; i < vec.size(); i++) {
             static_cast<ParallelFilter *>(vec[i])->stop();
         }
@@ -169,7 +176,8 @@ bool Controller::run(Controller::state newState, bool singleStep)
         // `if (!_thread.joinable())` check that used to follow the assignment
         // could never fire: boost::thread threw as well.
         _state = Controller::IDLE;
-        toffy::log::error() << "Could not start the filter thread: " << e.what();
+        toffy::log::error()
+            << "Could not start the filter thread: " << e.what();
         return false;
     }
     return true;
@@ -193,14 +201,37 @@ bool Controller::stop()
     // assignments P2-7 worried about are guarded at the point of assignment now:
     // forward() and backward() join a finished run before starting a new one,
     // which is what std::terminate() would otherwise be waiting for.
-    if (_thread.joinable())
-        _thread.join();
+    if (_thread.joinable()) _thread.join();
     std::vector<Filter *> vec;
     baseFilterBank->getFiltersByType("parallelFilter", vec);
     for (size_t i = 0; i < vec.size(); i++) {
         ((ParallelFilter *)vec[i])->stop();
     }
     return true;
+}
+
+void Controller::publishFrame()
+{
+    // The Frame copy happens outside the lock on purpose: it is the part that
+    // touches the pipeline's own maps, and the pipeline must not queue behind a
+    // reader for it. Inside the lock there is only a pointer assignment and a
+    // counter, which is what a reader's critical section is too.
+    auto snap = std::make_shared<const Frame>(f);
+    std::lock_guard<std::mutex> lk(publishMtx);
+    published = snap;
+    ++publishedCount;
+}
+
+std::shared_ptr<const Frame> Controller::frameSnapshot() const
+{
+    std::lock_guard<std::mutex> lk(publishMtx);
+    return published;
+}
+
+unsigned long long Controller::snapshotCount() const
+{
+    std::lock_guard<std::mutex> lk(publishMtx);
+    return publishedCount;
 }
 
 void Controller::loopFilters()
@@ -216,6 +247,9 @@ void Controller::loopFilters()
         if (_state == Controller::BACKWARD) f.addData("backward", true);
         baseFilterBank->filter(f, f);
         if (_state == Controller::BACKWARD) f.removeData("backward");
+        // X5: publish per iteration, so a reader sees whole frames (see the
+        // contract on Controller::frameSnapshot()).
+        publishFrame();
         if (viewers > 0) cv::waitKey(10);
         //cv::waitKey(1);
     }
@@ -236,6 +270,7 @@ void Controller::loopFiltersOnce()
         if (_state == Controller::BACKWARD) f.addData("backward", true);
         baseFilterBank->filter(f, f);
         if (_state == Controller::BACKWARD) f.removeData("backward");
+        publishFrame();  // X5
         cv::waitKey(1);
         _state = Controller::IDLE;
     }
@@ -251,9 +286,8 @@ int Controller::loadRuntimeConfig(const std::string &configFile)
         boost::property_tree::read_xml(configFile, pt);
 
     } catch (boost::property_tree::xml_parser_error &e) {
-        toffy::log::error()
-            << "FB Could not open config file: " << e.filename() << ". "
-            << e.what() << ", in line: " << e.line();
+        toffy::log::error() << "FB Could not open config file: " << e.filename()
+                            << ". " << e.what() << ", in line: " << e.line();
         return -1;
     }
 
@@ -263,11 +297,80 @@ int Controller::loadRuntimeConfig(const std::string &configFile)
             FilterFactory::getInstance()->getFilter(it->first)->updateConfig(
                 it->second);
         else
-            toffy::log::warning()
-                << "loadRuntimeConfig: "
-                << "Filter " << it->first << " not found.";
+            toffy::log::warning() << "loadRuntimeConfig: " << "Filter "
+                                  << it->first << " not found.";
     }
     return 1;
+}
+
+ConfigReport Controller::tryLoadConfigFile(const std::string &configFile)
+{
+    ConfigReport rep;
+    boost::property_tree::ptree pt;
+    try {
+        boost::property_tree::read_xml(configFile, pt);
+    } catch (boost::property_tree::xml_parser_error &e) {
+        rep.error(configFile, "could not be read: " + std::string(e.what()) +
+                                  " (line " + std::to_string(e.line()) + ")");
+        return rep;
+    }
+    loadPlugins(pt);
+    rep.merge(baseFilterBank->tryLoadConfig(pt, configFile));
+    return rep;
+}
+
+ConfigReport Controller::tryLoadConfig(const boost::property_tree::ptree &pt)
+{
+    ConfigReport rep;
+    loadPlugins(pt);
+    rep.merge(baseFilterBank->tryLoadConfig(pt));
+    return rep;
+}
+
+ConfigReport Controller::tryLoadRuntimeConfig(const std::string &configFile)
+{
+    ConfigReport rep;
+    boost::property_tree::ptree pt;
+    try {
+        boost::property_tree::read_xml(configFile, pt);
+    } catch (boost::property_tree::xml_parser_error &e) {
+        rep.error(configFile, "could not be read: " + std::string(e.what()) +
+                                  " (line " + std::to_string(e.line()) + ")");
+        return rep;
+    }
+    for (boost::property_tree::ptree::const_iterator it = pt.begin();
+         it != pt.end(); ++it) {
+        if (FilterFactory::getInstance()->findFilter(it->first)) {
+            // A23: updateConfig() reports a result now, so this path says more than
+            // "the name was unknown". < 0 is a genuine failure to apply and 0 means
+            // the filter deliberately applied nothing -- both worth distinguishing in
+            // a RUNTIME reload, the operation where silently keeping the previous
+            // values is the expensive outcome.
+            const int rc = FilterFactory::getInstance()
+                               ->getFilter(it->first)
+                               ->updateConfig(it->second);
+            if (rc < 0) {
+                rep.error(
+                    it->first,
+                    "updateConfig() did not apply the runtime configuration "
+                    "(code " +
+                        std::to_string(rc) +
+                        "); this filter keeps the values it had before the "
+                        "reload");
+            } else if (rc == 0) {
+                rep.warning(
+                    it->first,
+                    "updateConfig() applied nothing (code 0) -- not an error, but the "
+                    "runtime values for this filter did not change");
+            }
+        } else {
+            rep.warning(it->first,
+                        "no filter type `" + it->first +
+                            "` is registered, so its runtime settings were not "
+                            "applied to anything");
+        }
+    }
+    return rep;
 }
 
 void Controller::saveRunConfig(std::string fileName)
@@ -276,8 +379,8 @@ void Controller::saveRunConfig(std::string fileName)
     boost::property_tree::ptree pt;
 
     pt = baseFilterBank->getConfig();
-//std::stringstream ss;
-//boost::property_tree::xml_parser::write_xml(ss,pt);
+    //std::stringstream ss;
+    //boost::property_tree::xml_parser::write_xml(ss,pt);
     // The old `#if (BOOST_VERSION > 105500)` guard around this is gone: the
     // `xml_writer_settings<char>` fallback it protected has not been compilable
     // on any supported Boost for years, so the branch was dead code.
@@ -296,9 +399,8 @@ int Controller::loadConfigFile(const std::string &configFile)
         boost::property_tree::read_xml(configFile, pt);
 
     } catch (boost::property_tree::xml_parser_error &e) {
-        toffy::log::error()
-            << "FB Could not open config file: " << e.filename() << ". "
-            << e.what() << ", in line: " << e.line();
+        toffy::log::error() << "FB Could not open config file: " << e.filename()
+                            << ". " << e.what() << ", in line: " << e.line();
         return -1;
     }
 

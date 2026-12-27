@@ -13,6 +13,7 @@
 #include <boost/property_tree/xml_parser.hpp>
 
 #include <toffy/bta/BtaWrapper.hpp>
+#include <toffy/logging.hpp>
 #include <toffy/bta/FrameHeader.hpp>
 #include <toffy/filter_helpers.hpp>
 
@@ -109,10 +110,6 @@ BtaWrapper::~BtaWrapper() { disconnect(); }
 int BtaWrapper::parseConfig(string configFile)
 {
     boost::property_tree::ptree pt;
-    cout << endl
-         << endl
-         << "---------------------------------- " << endl
-         << endl;
     try {
         boost::property_tree::read_xml(configFile, pt);
     } catch (std::exception &e) {
@@ -229,7 +226,7 @@ int BtaWrapper::parseConfig(const boost::property_tree::ptree pt)
     hasChannels =
         pt_optional_get<std::string>(pt, "connection.channels", channels);
     if (hasChannels) {
-        cout << "SETTING CHANNELS! " << channels;
+    toffy::log::debug() << "SETTING CHANNELS! " << channels;
         parseChannelSelection(channels);
     }
 
@@ -399,12 +396,11 @@ bool BtaWrapper::parseChannelSelection(const std::string &chans)
 
     string s;
     while (getline(f, s, ',')) {
-        cout << "[" << s << "]" << endl;
         strings.push_back(s);
     }
     numChannels = strings.size();
 
-    cout << strings.size() << " GET channels" << endl;
+    toffy::log::debug() << strings.size() << " GET channels" << endl;
     BTA_Status ret;
 
     for (size_t i = 0; i < strings.size(); i++) {
@@ -432,7 +428,7 @@ bool BtaWrapper::parseChannelSelection(const std::string &chans)
         } else if ("amplitude8" == strings[i]) {
             channels[i] = BTA_ChannelSelectionAmplitude8;
         } else {
-            cout << " WARN! unknown channel " << strings[i] << endl;
+    toffy::log::warning() << "unknown channel name in config: " << strings[i] << endl;
             chanSelectionName[i] = "invalid";
             ret = BTA_StatusInvalidParameter;
         }
@@ -446,7 +442,7 @@ BTA_Status BtaWrapper::setChannels()
     if (!hasChannels) {
         return BTA_StatusIllegalOperation;
     }
-    cout << " SET CHANS to " << numChannels << endl;
+    toffy::log::debug() << " SET CHANS to " << numChannels << endl;
     ret = BTAsetChannelSelection(handle, channels, numChannels);
     return ret;
 }
@@ -461,7 +457,7 @@ int BtaWrapper::disconnect()
         }
         deviceInfo = NULL;
     }
-    cout << "BtaWrapper::disconnect() isConnected: " << isConnected() << endl;
+    toffy::log::debug() << "BtaWrapper::disconnect() isConnected: " << isConnected() << endl;
     if (isConnected()) {
         status = BTAclose(&handle);
         if (status != BTA_StatusOk) {
@@ -579,14 +575,12 @@ char *BtaWrapper::loadFrame(char *data, std::string /*ext*/)
     toffy::log::debug()
         << "frame->frameCounter " << (float)frame->frameCounter;
     toffy::log::debug() << "frame->timeStamp " << (int)frame->timeStamp;
-    cout << endl;
 
     // if (UNIX && ext == ".rw")
     memcpy(&frame->channelsLen, data + 28, 1);
 
     toffy::log::debug()
         << "frame->channelsLen: " << (int)frame->channelsLen;
-    cout << endl;
 
     // TODO channelsLen is nº of channels or the byte lenght??
     frame->channels =
@@ -624,7 +618,6 @@ char *BtaWrapper::loadFrame(char *data, std::string /*ext*/)
         toffy::log::debug()
             << "frame->channels[i]->modulationFrequency: "
             << (int)frame->channels[i]->modulationFrequency;
-        cout << endl;
 
         // TEST
         // pos+=28;
@@ -1204,7 +1197,6 @@ static inline void cpyMetaData(BTA_Channel *dst, const BTA_Channel *src)
         memcpy(d->data, s->data, d->dataLen);
     }
 }
-static bool debugCvt = false;
 
 std::string getChannelSelectionName(BTA_ChannelSelection sel)
 {
@@ -1340,26 +1332,13 @@ static void cpyChannel(BTA_Channel *dst, const BTA_Channel *src)
         }
     }
     cpyMetaData(dst, src);
-    if (debugCvt)
-        cout << "cpyChan sq " << dst->sequenceCounter << " it "
-             << dst->integrationTime << " mf " << dst->modulationFrequency
-             << " unit " << dst->unit << " df " << dst->dataFormat << "\t\t"
-             << getChannelTypeName(dst->id) << endl;
 }
 
 static void cpyChannels(BTA_Frame *dst, const BTA_Frame *src)
 {
-    if (debugCvt)
-        cout << "cpyChannels " << (int)dst->channelsLen << "-"
-             << (int)src->channelsLen << endl;
     // num channels does not fit - create new channels array with dummies:
     if (dst->channelsLen != src->channelsLen) {
         freeChannels(dst);
-        if (debugCvt)
-            cout << "cpyChannels realloc" << (int)dst->channelsLen << "-"
-                 << (int)src->channelsLen << endl;
-        if (debugCvt)
-            cout << "cpyChannels realloc " << src->channelsLen << endl;
 
         dst->channels = new BTA_Channel *[src->channelsLen];
         dst->channelsLen = src->channelsLen;
@@ -1375,15 +1354,12 @@ static void cpyChannels(BTA_Frame *dst, const BTA_Frame *src)
             d = new BTA_Channel();
             dst->channels[i] = d;
         }
-        if (debugCvt) cout << "cpyChannels c " << i << endl;
         cpyChannel(d, s);
     }
 }
 
 static void cpyFrame(BTA_Frame *dst, const BTA_Frame *src)
 {
-    if (debugCvt) cout << "cpyFrame cl " << (int)src->channelsLen << endl;
-    if (debugCvt) cout << "cpyFrame cl " << (int)dst->channelsLen << endl;
 
     dst->firmwareVersionMajor = src->firmwareVersionMajor;
     dst->firmwareVersionMinor = src->firmwareVersionMinor;
@@ -1397,13 +1373,6 @@ static void cpyFrame(BTA_Frame *dst, const BTA_Frame *src)
 
     cpyChannels(dst, src);
 
-    if (debugCvt)
-        cout << "cpyFrame sq "
-             << (int)dst->sequenceCounter
-             //   << " it " << dst->integrationTime
-             //   << " mf " << dst->modulationFrequency
-             //   << " unit " << dst-<unit;
-             << endl;
 }
 
 uint8_t ctr = 0;

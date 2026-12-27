@@ -28,7 +28,6 @@ public:
 	virtual ~ErodeSkeletonizer();
 
 	virtual void skeletonize(const cv::Mat& lines, cv::Mat& skel);
-    //virtual void configure(const rapidjson::Value& configObject);
     static Skeletonizer*  Create();
 protected:
 	virtual void skel(const cv::Mat& in, cv::Mat& skel);

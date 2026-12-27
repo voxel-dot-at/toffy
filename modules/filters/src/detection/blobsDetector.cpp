@@ -18,6 +18,7 @@
 #include <iostream>
 
 #include <toffy/btaFrame.hpp>
+#include <toffy/logging.hpp>
 
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
@@ -54,7 +55,7 @@ BlobsDetector::BlobsDetector()
 
 BlobsDetector::~BlobsDetector() {}
 
-void BlobsDetector::updateConfig(const boost::property_tree::ptree& pt)
+int BlobsDetector::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -104,6 +105,7 @@ void BlobsDetector::updateConfig(const boost::property_tree::ptree& pt)
         pt.get<bool>("options.filterByConvexity", false);
     _params.minConvexity = pt.get<float>("options.minConvexity", 0.95f);
     _params.maxConvexity = pt.get<float>("options.maxConvexity", (float)1e37);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree BlobsDetector::getConfig() const
@@ -261,7 +263,7 @@ void BlobsDetector::findBlobs(cv::Mat& img, cv::Mat& ampl, int fc,
     Ptr<SimpleBlobDetector> sbd = b.dynamicCast<SimpleBlobDetector>();
 
     sbd->detect(m, keyImg, Mat());
-    cout << "keyPoints found: " << keyImg.size() << endl;
+    toffy::log::debug() << id() << ": keyPoints found " << keyImg.size();
     Mat result(m.size(), CV_8UC3);
     drawKeypoints(
         m, keyImg, result, Scalar::all(-1),

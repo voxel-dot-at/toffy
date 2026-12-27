@@ -1,24 +1,8 @@
 
 add_subdirectory(src)
 
-# toffy_3d is only created when PCL is enabled, so its objects are referenced
-# conditionally -- naming $<TARGET_OBJECTS:toffy_3d> unconditionally would fail to
-# generate when the target does not exist.
-set(TOFFY_3D_OBJ "")
-if (PCL_FOUND)
-    set(TOFFY_3D_OBJ $<TARGET_OBJECTS:toffy_3d>)
-endif()
-
-add_library(toffy_filters OBJECT 
-    $<TARGET_OBJECTS:toffy_base> 
-    ${TOFFY_3D_OBJ} 
-    $<TARGET_OBJECTS:toffy_capture> 
-    $<TARGET_OBJECTS:toffy_detection> 
-    $<TARGET_OBJECTS:toffy_import> 
-    $<TARGET_OBJECTS:toffy_reproject> 
-    $<TARGET_OBJECTS:toffy_smoothing> 
-    $<TARGET_OBJECTS:toffy_tracking> 
-    $<TARGET_OBJECTS:toffy_viewers> 
-    )
-
-install(DIRECTORY "include/" DESTINATION "include/")
+# No aggregate target here either — see `libraries/CMakeLists.txt` for the measurements
+# (P3-14). `toffy_filters` used to list every filter module's objects and delivered none of
+# them to the link; the modules are enumerated directly in the top-level
+# `add_library(toffy SHARED …)`, which is where the conditional `TOFFY_3D_OBJ` handling lives
+# now that nothing here needs it.

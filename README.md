@@ -23,6 +23,19 @@ The mental model, in four nouns: a `Frame` is a string-keyed type-erased blackbo
 it. `modules/core` holds all of that; `modules/filters` holds the processing filters and
 `modules/bta` the Becom driver wrapper.
 
+## Requirements
+
+**[REQUIREMENTS.md](REQUIREMENTS.md)** is the supported floor and the only place those numbers are
+kept: the deployed target is Ubuntu 18.04.5 / aarch64 with **gcc 7.5.0** and **glibc 2.27**, which is
+what decides them — not the dev host. It also records the measured feature gaps (`std::filesystem`
+is absent there; `[[deprecated]]` does not attach to enumerators), the dependency minimums including
+the Boost 1.65.1 / 1.81.0 skew on the target, and the configure line the target actually uses.
+
+Two consequences worth knowing before writing code: a binary built on a modern host fails at load on
+the target because glibc 2.39 symbols do not exist in 2.27, so target builds happen on the target; and
+`std::filesystem` is not available, which is why `P2-18` used POSIX helpers instead of porting to it.
+Re-measure the floor with `tools/gcc-floor-probe.sh` (optionally `user@host` to run it on the target).
+
 ## Building
 
 ```sh
@@ -75,38 +88,52 @@ Formatting your own changes, if you are working outside `modules/core`:
 clang-format-18 -i path/to/file.cpp     # or: git clang-format --diff  (staged changes only)
 ```
 
-### `format-check` is red today, and that is the accurate answer
+### The reformat landed — and the gate landed with it
 
-The tree has never been formatted. Measured on `bcad264`: **22 of the 23 files in
-`modules/core` deviate, 687 changed lines.** The gate is not wired into CI for exactly
-this reason — a gate added before the code complies is a permanently red build, and
-nobody keeps a permanently red build.
+`modules/core` is formatted, and `format-check` runs as the `formatting` job in
+`.github/workflows/ci.yml`. The gate went in **the same commit as the reformat** on purpose:
+a gate added before the code complies is a permanently red build, and nobody keeps one. It was
+also shown to be able to fail — rc 2 on a copy with one file deliberately mangled, rc 0 clean —
+because a gate that cannot fail is not a gate (see counter 60 for the same lesson from ctest).
 
-### Before you run `make format`: it is not whitespace-only
+**23 files, +385/−344.** The C++ files are **code-identical modulo whitespace and comments**,
+verified rather than asserted: comments were stripped with a small state machine (so a comment
+cannot hide a change) and the remainder compared with whitespace removed. 22/22 pass that test;
+the 23rd is `.clang-format` itself.
 
-`P2-15` assumed a `clang-format -i` commit would be whitespace-only. It is not. Checked
-by comparing the token stream of every file before and after, not by eyeballing the diff:
+That identity is the result of two config decisions, not luck. The plan's warning that this
+commit would **not** be whitespace-only was correct under the old config, and both causes were
+then removed rather than accepted:
 
-- `#define UNUSED(expr) do { (void)(expr); } while (0)` in `filter_helpers.hpp` gets split
-  across four lines with backslash continuations.
-- A string literal in the same header gets split: `"the only argument supplied"` becomes
-  `"the only argument" "supplied"`. Adjacent-literal concatenation makes the runtime string
-  identical, but it is a content change and it breaks grepping for that message.
-- Block comments get their `*` realigned, and `// namespace toffy` closing comments are
-  added where they were absent.
+- **`BreakStringLiterals: false`.** With `true`, clang-format re-splits an author-written
+  adjacent-literal boundary mid-word — `"...the only argument supplied "` / `"is the frame
+  counter (an int)"` comes back as three literals with `"supplied "` on its own. Same churn
+  either way (715 vs 719 lines), so the setting buys readability and greppable message text at
+  no cost.
+- **`// clang-format off` around `UNUSED`.** At `ColumnLimit: 80` the config turns
+  `#define UNUSED(expr) do { (void)(expr); } while (0)` into four backslash-continued lines in
+  an installed public header. The macro now sits in a guarded region; a guard macro that needs
+  line continuations is harder to read and easier to get wrong at a call site.
 
-All of it is semantically inert — verified, not assumed: after formatting, `format-check`
-converges (rc 0), a second `format` run changes nothing, the tree builds with its warning
-count unchanged, `19/19 ctest` passes, and `abi_surface.sh` reports the same **563**
-symbols against the BTA-off baseline.
+One guess of mine was wrong and the numbers corrected it: I expected
+`NamespaceIndentation: All` to fit the code better and shrink the diff. It does the opposite —
+**715 lines** as configured, **2786** with `All`, **1140** with `BreakBeforeBraces: Allman` — so
+the shipped config stays as it is. Churn was measured per variant before choosing, not after.
 
-So the reformat is a decision about whether those three rewrites are acceptable, not a
-checkbox. If they are, the commit should be recorded in `.git-blame-ignore-revs` so
-`git blame` skips it, and the CI gate should land **in that same commit**:
+Everything else checked after the reformat: idempotent (second `format` run leaves the tree
+byte-identical), `19/19 ctest`, `abi_surface.sh` matches the baseline with zero removals
+(589 vs 563 is BTA-on vs the BTA-off baseline), both consumers rebuild against the reinstalled
+stage with 0 errors, installed-header check **180 ok / 24 skipped / 0 broken**, and all 12
+reformatted public headers compile standalone on **gcc 7.5.0 / aarch64**, the deployed floor
+(`REQUIREMENTS.md`).
 
-```yaml
-- name: formatting (P2-15)
-  run: cmake --build build --target format-check
+Skip it in blame with `.git-blame-ignore-revs`:
+
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
+
+Scope stays `modules/core` — the same footprint as `CORE_WERROR`. Widening it is a separate
+decision with its own churn number, and `P3` notes below.
 
 See [`cleanup/plan/build-and-hygiene.md`](cleanup/plan/build-and-hygiene.md) (P2-15).

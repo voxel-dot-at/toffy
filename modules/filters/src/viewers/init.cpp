@@ -1,4 +1,5 @@
 #include <toffy/filterfactory.hpp>
+#include <toffy/logging.hpp>
 
 #include <toffy/viewers/cloudviewopencv.hpp>
 // The includes have to be conditional in the same way the registrations below
@@ -80,7 +81,7 @@ namespace viewers {
 void initFilters(FilterFactory& factory)
 {
     using namespace std;
-    cout << "toffy::viewers::initFilters()" << endl;
+    toffy::log::debug() << "toffy::viewers::initFilters()" << endl;
 #if OPENCV_VIZ
     factory.registerCreator("cloudviewopencv", CreateCloudViewOpenCv);
 #endif

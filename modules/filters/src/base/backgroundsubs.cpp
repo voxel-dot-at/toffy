@@ -22,6 +22,7 @@
 
 
 #include <toffy/smoothing/average.hpp>
+#include <toffy/logging.hpp>
 
 #include <toffy/base/backgroundsubs.hpp>
 
@@ -50,7 +51,7 @@ BackgroundSubs::BackgroundSubs()
 
 BackgroundSubs::~BackgroundSubs() {}
 
-void BackgroundSubs::updateConfig(const boost::property_tree::ptree &pt)
+int BackgroundSubs::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -72,6 +73,7 @@ void BackgroundSubs::updateConfig(const boost::property_tree::ptree &pt)
     if (avgdImg) {  // adjust distance map:
         loadAvgData(avgdImg);
     }
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree BackgroundSubs::getConfig() const
@@ -120,7 +122,6 @@ bool BackgroundSubs::filter(const toffy::Frame &in, toffy::Frame &out)
 
     if (_creation) {
         if (!_avg) {
-            //cout << id() << " START AVERAGING! " << endl;
             _avg.reset(new toffy::filters::smoothing::Average());
             boost::property_tree::ptree pt;
             pt.put("options.size", _ite);
@@ -130,7 +131,6 @@ bool BackgroundSubs::filter(const toffy::Frame &in, toffy::Frame &out)
         }
 
         _avg->filter(in, out);
-        //std::cout << "SIZE: " << static_cast<toffy::filters::smoothing::Average*>(_avg.get())->size() << std::endl;
         if (static_cast<toffy::filters::smoothing::Average *>(_avg.get())
                 ->size() >= static_cast<unsigned int>(_ite)) {
             try {
@@ -154,7 +154,7 @@ bool BackgroundSubs::filter(const toffy::Frame &in, toffy::Frame &out)
             // update depth mask to match limits
             loadAvgData(avgdImg);
 
-            cout << id() << " DONE AVERAGING! " << endl;
+    toffy::log::debug() << id() << " DONE AVERAGING! " << endl;
         }
     }
 
@@ -164,7 +164,7 @@ bool BackgroundSubs::filter(const toffy::Frame &in, toffy::Frame &out)
         if (!success) return true;
     }
 
-    cout << "Creating mask " << endl;
+    toffy::log::debug() << "Creating mask " << endl;
 
     Mat mask /* = *inImg > *avgdImg;*/;
     compare(*inImg, *avgdImg, mask, CMP_LT);
@@ -199,7 +199,7 @@ bool BackgroundSubs::filter(const toffy::Frame &in, toffy::Frame &out)
 
 bool BackgroundSubs::loadAvgData(matPtr inImg)
 {
-    cout << id() << " Loading image " << endl;
+    toffy::log::debug() << id() << " Loading image " << endl;
     toffy::log::debug() << "Loading image ";
     ifstream f(_in_mask.c_str(), ios::in | ios::binary);
     if (f) {
@@ -215,17 +215,15 @@ bool BackgroundSubs::loadAvgData(matPtr inImg)
         //delete buffer;
         //cv::imshow("loaded", *avgdImg);
 
-        //cout << "subs image " << endl;
         Mat rem;
         add(*avgdImg, _offset, rem, *avgdImg > 0);
 
         //*avgdImg = (*avgdImg > 0) -0.05;
-        //cout << "subs done image " << rem << endl;
         rem.copyTo(*avgdImg);
         //cv::imshow("offset", rem);
         //waitKey(30);
     } else {
-        cout << id() << ": no depth data yet - skipping" << endl;
+    toffy::log::debug() << id() << ": no depth data yet - skipping" << endl;
         return false;
     }
     return true;

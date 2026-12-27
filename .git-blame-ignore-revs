@@ -1,0 +1,11 @@
+# Commits to skip in `git blame`.
+#
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Only reformat commits belong here. A commit that changes behaviour, however small,
+# must stay blame-able: skipping it hides who to ask when the line misbehaves.
+
+# P2-15: clang-format over modules/core (23 files, +385/-344).
+# Code-identical modulo whitespace and comments -- comments stripped with a state machine
+# and the remainder token-compared -- so nothing here is worth blaming a human for.
+ccee74d852ff366fcc0bf432d759258dbd4206e0

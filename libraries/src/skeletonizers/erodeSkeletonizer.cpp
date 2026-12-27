@@ -68,9 +68,3 @@ void ErodeSkeletonizer::skel(const Mat& in, Mat& skel)
 	} while (!done);
 }
 
-/*
-void ErodeSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}
-*/

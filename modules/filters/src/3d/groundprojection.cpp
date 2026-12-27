@@ -50,7 +50,7 @@ GroundProjection::GroundProjection()
     _filter_counter++;
 }
 
-void GroundProjection::updateConfig(const boost::property_tree::ptree &pt)
+int GroundProjection::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -60,19 +60,14 @@ void GroundProjection::updateConfig(const boost::property_tree::ptree &pt)
 
     boost::optional<const boost::property_tree::ptree &> ocvo =
         pt.get_child_optional("options.cameraMatrix");
-    // cout << "options.cameraMatrix: " <<
     // pt.get<string>("options.cameraMatrix") << endl; cout <<
     // "options.distCoeffs: " << pt.get<string>("options.distCoeffs") << endl;
-    // cout << "options.fovx: " << pt.get<string>("options.fovx") << endl;
-    // cout << "options.fovy: " << pt.get<string>("options.fovy") << endl;
-    // cout << "options.dis: " << pt.get<string>("options.dis") << endl;
 
     if (ocvo.is_initialized()) {
         if (toffy::commons::checkOCVNone(*ocvo)) {
             boost::property_tree::ptree os;
             os.put_child("cameraMatrix", *ocvo);
             cv::FileStorage fs = commons::loadOCVnode(os);
-            cout << fs.getFirstTopLevelNode().name() << endl;
             fs.getFirstTopLevelNode() >> _cameraMatrix;
             fs.release();
         } else
@@ -91,6 +86,7 @@ void GroundProjection::updateConfig(const boost::property_tree::ptree &pt)
     _in_cloud = pt.get<string>("inputs.cloud", _in_cloud);
     _in_img = pt.get<string>("inputs.img", _in_img);
     _out_img = pt.get<string>("outputs.img", _out_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree GroundProjection::getConfig() const
@@ -137,7 +133,6 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
 
     if (_projBack == false) {
         // Doing projection to ground
-        cout << "Doing projection to ground." << endl;
 
         // Getting cloud
         pcl::PCLPointCloud2Ptr cloud;
@@ -155,8 +150,6 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
         if (_dis > 0.0) {
             maxSizeX = (tan(pcl::deg2rad(_fovx) / 2) * _dis * 2) * _scale;
             maxSizeY = (tan(pcl::deg2rad(_fovy) / 2) * _dis * 2) * _scale;
-            cout << "maxSizeX: " << maxSizeX << endl;
-            cout << "maxSizeY: " << maxSizeY << endl;
         } else {
             if (_max_x <= 0 || _max_y <= 0) {
                 toffy::log::warning()
@@ -168,14 +161,11 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
             maxSizeY = _max_y * _scale;
         }
 
-        cout << "Sizes maxSizeX:" << maxSizeX << " maxSizeY: " << maxSizeY
-             << endl;
 
         // Getting the output if exist and resizing if needed.
         matPtr proj2d;
         try {
             proj2d = in.getMatPtr(_out_img);
-            cout << "proj2d found. " << proj2d->size() << endl;
         } catch (const boost::bad_any_cast &) {
             toffy::log::warning()
                 << "Could not cast output " << _out_img << ", filter  " << id();
@@ -202,7 +192,6 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
         pcl::fromPCLPointCloud2(*cloud, *cloudXYZ);
 
         static pcl::PointWithRange p;
-        // cout << "cloud->size()" << cloudXYZ->size() << endl;
         for (size_t i = 0; i < cloudXYZ->size(); ++i) {
             p = cloudXYZ->points[i];
             if (p.z != p.z) continue;
@@ -216,7 +205,6 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
             // Invalid pixels could make the cm coordinates goes
             // beyond the sizes.
             if (valX < 0 || valY < 0 || valX >= maxSizeX || valY >= maxSizeY) {
-                cout << "(" << valX << "," << valY << ")" << endl;
                 continue;
             }
 
@@ -253,10 +241,8 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
             }*/
         }
         imshow("ground insider", *proj2d);
-        cout << "proj2d: " << proj2d->size() << endl;
     } else {
         // Projecting back to 2d from ground
-        cout << "Projecting back to 2d from ground." << endl;
 
         matPtr fground;
         try {
@@ -281,10 +267,12 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
         maxSizeX = (tan(pcl::deg2rad(_fovx) / 2) * _dis * 2);
         maxSizeY = (tan(pcl::deg2rad(_fovy) / 2) * _dis * 2);
 
-        cout << "maxSizeX " << maxSizeX << endl;
-        cout << "maxSizeY " << maxSizeY << endl;
-        cout << "fground: " << fground->size() << endl;
 
+        // Counted, not printed: this sat in the inner loop of a per-frame pass over every
+        // pixel, so one log line per out-of-range point would have written thousands per
+        // frame. The signal is kept ("the projection misses part of the ground plane") and
+        // the volume is not.
+        unsigned long dropped = 0;
         for (int y = 0; y < fground->rows; ++y) {
             for (int x = 0; x < fground->cols; ++x) {
                 // Avoing Z NaN values
@@ -292,21 +280,14 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
                 if (fground->at<float>(y, x) != fground->at<float>(y, x)) {
                     continue;
                 }
-                cout << "xy " << x << "/" << y << endl;
                 double fValX = x / (_scale * 1.f);
                 double fValY = y / (_scale * 1.f);
-                cout << "fground->at<float>(y,x) " << fground->at<float>(y, x)
-                     << endl;
                 // maxSizeX =
                 // (tan(pcl::deg2rad(_fovx)/2)*fground->at<float>(y,x)*2)*_scale;
                 // maxSizeY =
                 // (tan(pcl::deg2rad(_fovy)/2)*fground->at<float>(y,x)*2)*_scale;
-                // cout << "maxSizeX " << maxSizeX << endl;
-                // cout << "maxSizeY " << maxSizeY << endl;
-                cout << "noscale " << fValX << "/" << fValY << endl;
                 fValX = fValX - maxSizeX / 2;
                 fValY = fValY - maxSizeY / 2;
-                cout << "noscale2 " << fValX << "/" << fValY << endl;
                 // Projecting back to image 2D coordinates
                 // int iValX = (x*160)/maxSizeX;
                 // int iValY = (y*120)/maxSizeY;
@@ -317,24 +298,27 @@ bool GroundProjection::filter(const Frame &in, Frame &out)
                 int iValY =
                     fValY / (fground->at<float>(y, x) * fl_y_reciprocal);
 
-                cout << "to pixels before " << iValX << "/" << iValY << endl;
                 iValX += center.x;
                 iValY += center.y;
 
                 // Return to relative to camera positions (also negatives)
-                // cout << "noscale " << fValX << "/" << fValY << endl;
                 // int iValX = (fValX/(fground->at<float>(y,x)*factx)) + 79;
                 // int iValY = (fValY/(fground->at<float>(y,x)*facty)) + 59;
-                cout << "to pixels " << iValX << "/" << iValY << endl;
 
                 // Saving found pixel
                 if (iValX >= 0 && iValX < pback->cols && iValY >= 0 &&
                     iValY < pback->rows)
                     pback->at<float>(iValY, iValX) = fground->at<float>(y, x);
                 else
-                    cout << "ERR " << iValX << "/" << iValY << endl;
+                    ++dropped;
             }
         }
+        if (dropped)
+            toffy::log::debug()
+                << id() << ": " << dropped << " of "
+                << (unsigned long)(fground->rows * fground->cols)
+                << " ground points projected outside the output image";
+
         imshow("pback insider", *pback);
     }
 
@@ -382,7 +366,6 @@ center_y;
                  && iValY >= 0 && iValY < mask.rows )
                     mask.at<unsigned char>(iValY, iValX) = 255;
             else
-                    cout << "ERR " << iValX << "/" << iValY << endl;
 
 
         }

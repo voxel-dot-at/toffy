@@ -24,6 +24,7 @@
 
 #include <toffy/filter_helpers.hpp>
 #include <toffy/btaFrame.hpp>
+#include <toffy/logging.hpp>
 
 #include <toffy/detection/detectedObject.hpp>
 #include <toffy/detection/simpleBlobs.hpp>
@@ -61,7 +62,7 @@ SimpleBlobs::SimpleBlobs()
 
 SimpleBlobs::~SimpleBlobs() {}
 
-void SimpleBlobs::updateConfig(const boost::property_tree::ptree& pt)
+int SimpleBlobs::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -84,6 +85,7 @@ void SimpleBlobs::updateConfig(const boost::property_tree::ptree& pt)
     sharpenEdges = pt.get<bool>("options.sharpenEdges", sharpenEdges);
     _filterInternals =
         pt.get<bool>("options.filterInternals", _filterInternals);
+        return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree SimpleBlobs::getConfig() const
@@ -168,7 +170,7 @@ bool SimpleBlobs::filter(const toffy::Frame& in, toffy::Frame& out)
 
     out.addData(out_blobs, blobs);
 
-    cout << id() << ": SimpleBlobs saved into " << out_blobs
+    toffy::log::debug() << id() << ": SimpleBlobs saved into " << out_blobs
          << " size  =" << blobs->size() << endl;
     return true;
 }
@@ -210,7 +212,7 @@ void SimpleBlobs::findBlobs(cv::Mat& img, cv::Mat& ampl, int fc,
     vector<Vec4i> hierarchy;
     findContours(m, contours, hierarchy, RETR_CCOMP, CHAIN_APPROX_NONE);
 
-    cout << "contours: " << contours.size() << endl;
+    toffy::log::debug() << "contours: " << contours.size();
 
     // Shows all found contours
     if (debugEnabled()) {
@@ -232,7 +234,7 @@ void SimpleBlobs::findBlobs(cv::Mat& img, cv::Mat& ampl, int fc,
     Point2f mc;
 
     if (debugEnabled()) {
-        cout << id() << " Blobs: # = " << contours.size() << endl;
+        toffy::log::debug() << id() << " Blobs: # = " << contours.size();
     }
 
     for (size_t i = 0; i < contours.size(); i++) {
@@ -294,28 +296,15 @@ void SimpleBlobs::findBlobs(cv::Mat& img, cv::Mat& ampl, int fc,
 
         if (dbgShape) {
             DetectedObject* o = obj;
-            cout << setprecision(3);
-            cout << "BLB " << o->id << " " << o->idx << "\t"
-                 << (int)o->massCenter.x << "\t" << (int)o->massCenter.y << " "
-                 << (int)o->size << "\thu ";
-            for (int i = 0; i < 7; i++) cout << " " << obj->logHu[i];
-            //  << o->mo.m00 << "\t" << o->mo.m10 << "\t"
-            //  << o->mo.m01 << "\t" << o->mo.m20 << "\t"
-            //  << o->mo.m11 << "\t" << o->mo.m02 << "\t"
-            //  << o->mo.m30 << "\t" << o->mo.m21 << "\t"
-            //  << o->mo.m12 << "\t" << o->mo.m03 << "\t"
-
-            //  << "mu\t" << o->mo.mu20 << "\t" << o->mo.mu11 << "\t" <<
-            //  o->mo.mu02
-            //  << "\t" << o->mo.mu30 << "\t" << o->mo.mu21 << "\t" <<
-            //  o->mo.mu12
-            //  << "\t" << o->mo.mu03 << "\t"
-            //  << "nu\t" << o->mo.nu20 << "\t" << o->mo.nu11 << "\t" <<
-            //  o->mo.nu02
-            //  << "\t" << o->mo.nu30 << "\t" << o->mo.nu21 << "\t" <<
-            //  o->mo.nu12
-            //  << "\t" << o->mo.nu03
-            cout << endl;
+            // One record for the whole report. This BLB line was four separate `cout` calls —
+            // the precision, the fields, a loop over the 7 log-Hu moments, and a trailing endl —
+            // and each would have become its own log line. The record is opened once and
+            // appended to; `std::endl` goes with them because a record writes its own newline.
+            auto rec = toffy::log::debug();
+            rec << std::setprecision(3) << "BLB " << o->id << " " << o->idx << "\t"
+                << (int)o->massCenter.x << "\t" << (int)o->massCenter.y << " "
+                << (int)o->size << "\thu ";
+            for (int i = 0; i < 7; i++) rec << " " << obj->logHu[i];
         }
     }
 

@@ -38,7 +38,7 @@ ReprojectOpenCv::ReprojectOpenCv():
     _filter_counter++;
 }
 
-void ReprojectOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
+int ReprojectOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
     LOG(debug) << __FUNCTION__ ;
 
     using namespace boost::property_tree;
@@ -64,6 +64,7 @@ void ReprojectOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
     } else {
 	LOG(warning) << "Node options.cameraMatrix not found.";
     }
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ReprojectOpenCv::getConfig() const {

@@ -50,7 +50,7 @@ Tracker::Tracker()
   _filter_counter++;
 }
 
-void Tracker::updateConfig(const boost::property_tree::ptree &pt) {
+int Tracker::updateConfig(const boost::property_tree::ptree &pt) {
   toffy::log::debug() << __FUNCTION__ << " " << id();
 
   using namespace boost::property_tree;
@@ -68,6 +68,7 @@ void Tracker::updateConfig(const boost::property_tree::ptree &pt) {
   maxMergeDistance =
       pt.get<double>("options.maxMergeDistance", maxMergeDistance);
   _render_image = pt.get<bool>("options.renderImage", _render_image);
+  return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Tracker::getConfig() const {

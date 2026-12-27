@@ -31,7 +31,7 @@ namespace toffy {
             Xyz2Pcl(): Filter("xyz2pcl"),out_cloud("cloud"),min(100), max(3000), amplitudes(false), pcl2(false) {}
             virtual ~Xyz2Pcl() {}
 
-            void updateConfig(const boost::property_tree::ptree &pt);
+            int updateConfig(const boost::property_tree::ptree &pt);
 
             virtual boost::property_tree::ptree getConfig() const;
 

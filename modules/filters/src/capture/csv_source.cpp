@@ -14,6 +14,7 @@
    limitations under the License.
 */
 #include <cerrno>
+#include <toffy/logging.hpp>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -106,13 +107,48 @@ int CSVSource::loadConfig(const boost::property_tree::ptree& pt) {
           int fc;
           while (stream >>fc) {
                   fcs.push_back(fc);
-                  cout << "fc: " << fc << endl;
           } 
   }
   toffy::log::debug() << "CSVSource::loadConfig() configured to  " << width
                            << "x" << height << " " << _amplPattern << " "
                            << _depthPattern;
-  return errors ? 0 : 1;
+  // A23: a rejected pattern is a FAILURE to apply, so -1, not the old 0 -- 0 now
+  // means "nothing to apply, that is fine" (which is what Cond returns when it has
+  // no dependent filters). This is also the value the bank's item loop counts, so
+  // the change from `0` to `-1` is behaviour-neutral there; what changes is that a
+  // caller reading the code alone now gets a meaning that matches the log line above.
+  return errors ? -1 : 1;
+}
+
+toffy::ConfigReport CSVSource::tryLoadConfig(
+    const boost::property_tree::ptree& pt) {
+  // Base first: the legacy conversion (>0 ok, <0 error, 0 warning) lives there alone.
+  toffy::ConfigReport rep = Filter::tryLoadConfig(pt);
+
+  // Then the part an `int` has no room for. Only worth the work when the legacy path
+  // was not clean.
+  if (rep.clean()) {
+    return rep;
+  }
+
+  static const char* const kAmplKey = "options.amplPattern";
+  static const char* const kDepthKey = "options.depthPattern";
+  const char* const keys[] = {kAmplKey, kDepthKey};
+  for (const char* key : keys) {
+    const std::string requested = pt.get<std::string>(key, std::string());
+    if (requested.empty()) {
+      continue;  // not configured here, so there is nothing to explain
+    }
+    std::string why;
+    if (!validSequencePattern(requested, why)) {
+      rep.error(name() + "/" + key,
+                "requested pattern \"" + requested + "\" is not usable: " + why +
+                    " -- \"" + (key == kAmplKey ? _amplPattern : _depthPattern) +
+                    "\" is still in effect, so the pipeline will read different "
+                    "files than this configuration asks for");
+    }
+  }
+  return rep;
 }
 
 boost::property_tree::ptree CSVSource::getConfig() const {
@@ -135,7 +171,7 @@ boost::property_tree::ptree CSVSource::getConfig() const {
     return pt;
 }
 
-void CSVSource::updateConfig(const boost::property_tree::ptree& pt) {
+int CSVSource::updateConfig(const boost::property_tree::ptree& pt) {
           toffy::log::debug() << " ------------ CSVSource::updateConfig() " << id();
 
   width = pt.get<int>("options.width", width);
@@ -176,12 +212,12 @@ void CSVSource::updateConfig(const boost::property_tree::ptree& pt) {
           int fc;
           while (stream >>fc) {
                   fcs.push_back(fc);
-                  cout << "fc: " << fc << endl;
           } 
   }
   toffy::log::debug() << "CSVSource::loadConfig() configured to  " << width
                            << "x" << height << " " << _amplPattern << " "
                            << _depthPattern << " seq? " << useSequence;
+                           return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool CSVSource::filter(const Frame& /*in*/, Frame& out) {
@@ -234,10 +270,10 @@ void CSVSource::loadDepth(Frame& /*frame*/, Mat& depth) {
     return;
   }
 
-  cout << "loadD from " << path << endl;
+    toffy::log::debug() << "loadD from " << path << endl;
   FILE* f = fopen(path, "r");
   if (!f) {
-    cout << "COULD NOT OPEN " << path << " " << strerror(errno) << endl;
+    toffy::log::warning() << "COULD NOT OPEN " << path << " " << strerror(errno) << endl;
     return;
   }
 
@@ -274,10 +310,10 @@ void CSVSource::loadAmpl(Frame& /*frame*/, Mat& ampl) {
     return;
   }
 
-  cout << "loadA from " << path << endl;
+    toffy::log::debug() << "loadA from " << path << endl;
   FILE* f = fopen(path, "r");
   if (!f) {
-    cout << "COULD NOT OPEN " << path << " " << strerror(errno) << endl;
+    toffy::log::warning() << "COULD NOT OPEN " << path << " " << strerror(errno) << endl;
     return;
   }
 

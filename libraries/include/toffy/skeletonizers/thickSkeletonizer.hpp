@@ -38,7 +38,6 @@ public:
      *
      */
     virtual void computeThickness(const cv::Mat& in, cv::Mat& thick);
-    //virtual void configure(const rapidjson::Value& configObject);
     int maxT;
 
     cv::Mat max; ///< store local maxima

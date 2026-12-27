@@ -111,6 +111,25 @@ add_executable(test_filter_registry test_filter_registry.cpp)
 target_link_libraries(test_filter_registry toffy GTest::gtest GTest::gtest_main)
 add_test(NAME filter_registry COMMAND test_filter_registry)
 
+# X5/A23: the configuration report -- reasons instead of ints. Pins the new tryLoad*
+# path, the conservative legacy-int conversion (0 is a warning because cond_empty), the
+# globals return that filterbank.cpp:238 used to discard, and the legacy behaviour this
+# change deliberately did NOT alter (the -1 return and the throw).
+add_executable(test_config_report test_config_report.cpp)
+target_link_libraries(test_config_report toffy GTest::gtest GTest::gtest_main)
+add_test(NAME config_report COMMAND test_config_report)
+
+# X5: the read API for threads that are not the pipeline thread -- frameSnapshot()
+# (a published, point-in-time copy; the live getFrame() is a data race off-thread),
+# FilterBank::filters() (one-pass listing instead of n^2 getFilter(name) scans) and
+# the const getState(). The reader-thread test is the TSan target for build-tsan.
+add_executable(test_cross_thread_read test_cross_thread_read.cpp)
+target_link_libraries(test_cross_thread_read toffy GTest::gtest GTest::gtest_main)
+if(TARGET Threads::Threads)
+  target_link_libraries(test_cross_thread_read Threads::Threads)
+endif()
+add_test(NAME cross_thread_read COMMAND test_cross_thread_read)
+
 # P2-9: modules/core must not reach up into the viewers module. Core owns the
 # HighGUI-pump type name now; this test pins that copy against ImageView::id_name
 # so the duplication cannot drift. See tests/test_layering.cpp and the matching
@@ -137,9 +156,23 @@ add_library(toffy_test_plugin MODULE plugin_fixture.cpp)
 set_target_properties(toffy_test_plugin PROPERTIES PREFIX "" SUFFIX ".so")
 target_link_libraries(toffy_test_plugin toffy)
 
+# The two shapes of plug-in that must be REFUSED: one that predates the ABI check
+# (exports `init` and nothing else) and one that declares a version this library
+# does not implement. Built the same way as the good fixture, so the only difference
+# between them is the thing under test.
+add_library(toffy_test_plugin_stale MODULE plugin_fixture_stale.cpp)
+set_target_properties(toffy_test_plugin_stale PROPERTIES PREFIX "" SUFFIX ".so")
+target_link_libraries(toffy_test_plugin_stale toffy)
+add_library(toffy_test_plugin_wrongver MODULE plugin_fixture_wrongver.cpp)
+set_target_properties(toffy_test_plugin_wrongver PROPERTIES PREFIX "" SUFFIX ".so")
+target_link_libraries(toffy_test_plugin_wrongver toffy)
+
 add_executable(test_plugin_loading test_plugin_loading.cpp)
-add_dependencies(test_plugin_loading toffy_test_plugin)
+add_dependencies(test_plugin_loading toffy_test_plugin toffy_test_plugin_stale
+                 toffy_test_plugin_wrongver)
 target_compile_definitions(test_plugin_loading PRIVATE
-  TOFFY_TEST_PLUGIN="$<TARGET_FILE:toffy_test_plugin>")
+  TOFFY_TEST_PLUGIN="$<TARGET_FILE:toffy_test_plugin>"
+  TOFFY_TEST_PLUGIN_STALE="$<TARGET_FILE:toffy_test_plugin_stale>"
+  TOFFY_TEST_PLUGIN_WRONGVER="$<TARGET_FILE:toffy_test_plugin_wrongver>")
 target_link_libraries(test_plugin_loading toffy ${LOG4CPLUS_LIBRARIES} GTest::gtest GTest::gtest_main)
 add_test(NAME plugin_loading COMMAND test_plugin_loading)

@@ -19,8 +19,7 @@
  * Include this in your cpp file, not in the header.
  */
 
- 
-#include <arpa/inet.h> // inet_aton
+#include <arpa/inet.h>  // inet_aton
 
 #include <cctype>
 #include <cstddef>
@@ -33,7 +32,13 @@
 #include <toffy/logging.hpp>
 
 // for silencing warnings of unused parameters, use UNUSED(param); as in:
+// clang-format off
+// Kept out of clang-format's reach on purpose: at ColumnLimit 80 it splits this into
+// four backslash-continued lines, and a `do {} while (0)` guard macro that needs line
+// continuations is both harder to read and easier to break at a call site. The macro
+// itself is one line, fits, and is in an installed header.
 #define UNUSED(expr) do { (void)(expr); } while (0)
+// clang-format on
 
 /* enable nice(r) logging by providing a short-hand version
  *
@@ -42,13 +47,14 @@
  * because it needs the instance: the record goes to the filter type's channel
  * and carries the `id()::func() : ` prefix this macro has always produced.
  */
-#define LOG(lvl)    filterRecord(::toffy::log::level::lvl, __FUNCTION__)
+#define LOG(lvl) filterRecord(::toffy::log::level::lvl, __FUNCTION__)
 
 /** optionally get a value from the property tree if it exists.
  * @return true if key exists and the value has been set, false otherwise
  */
-template<typename T> bool pt_optional_get(const boost::property_tree::ptree pt,
-    const std::string& key, T& val) 
+template <typename T>
+bool pt_optional_get(const boost::property_tree::ptree pt,
+                     const std::string& key, T& val)
 {
     boost::optional<T> opt = pt.get_optional<T>(key);
     if (opt.is_initialized()) {
@@ -63,8 +69,10 @@ template<typename T> bool pt_optional_get(const boost::property_tree::ptree pt,
 /** optionally get a value from the property tree if it exists.
  * @return true if key exists and the value has been set, false otherwise
  */
-template<typename T> bool pt_optional_get_default(const boost::property_tree::ptree pt,
-    const std::string& key, T& val, const T& defaultValue) 
+template <typename T>
+bool pt_optional_get_default(const boost::property_tree::ptree pt,
+                             const std::string& key, T& val,
+                             const T& defaultValue)
 {
     boost::optional<T> opt = pt.get_optional<T>(key);
     if (opt.is_initialized()) {
@@ -97,23 +105,26 @@ namespace toffy {
  * something a user can act on. Finding N5, work item `P3-6`; the two filters
  * that expand patterns (`CSVSource`, `ExportCSV`) share this validator.
  */
-inline bool validSequencePattern(const std::string& pattern, std::string& why) {
+inline bool validSequencePattern(const std::string& pattern, std::string& why)
+{
     int conversions = 0;
     for (std::size_t i = 0; i < pattern.size(); ++i) {
         if (pattern[i] != '%') continue;
-        ++i;                                                    // skip the '%'
+        ++i;  // skip the '%'
         if (i >= pattern.size()) {
             why = "pattern ends in a bare '%'";
             return false;
         }
-        if (pattern[i] == '%') continue;                        // "%%" is a literal percent
+        if (pattern[i] == '%') continue;  // "%%" is a literal percent
         while (i < pattern.size() && std::strchr("-+ 0#", pattern[i])) ++i;
         while (i < pattern.size() &&
-               std::isdigit(static_cast<unsigned char>(pattern[i]))) ++i;
+               std::isdigit(static_cast<unsigned char>(pattern[i])))
+            ++i;
         if (i < pattern.size() && pattern[i] == '.') {
             ++i;
             while (i < pattern.size() &&
-                   std::isdigit(static_cast<unsigned char>(pattern[i]))) ++i;
+                   std::isdigit(static_cast<unsigned char>(pattern[i])))
+                ++i;
         }
         if (i >= pattern.size()) {
             why = "pattern ends inside a conversion";
@@ -121,13 +132,15 @@ inline bool validSequencePattern(const std::string& pattern, std::string& why) {
         }
         const char conv = pattern[i];
         if (conv != 'd' && conv != 'i') {
-            why = std::string("'%") + conv +
-                  "' is not a signed-decimal conversion; the only argument supplied "
-                  "is the frame counter (an int)";
+            why =
+                std::string("'%") + conv +
+                "' is not a signed-decimal conversion; the only argument supplied "
+                "is the frame counter (an int)";
             return false;
         }
         if (++conversions > 1) {
-            why = "more than one conversion; only the frame counter is supplied";
+            why =
+                "more than one conversion; only the frame counter is supplied";
             return false;
         }
     }
@@ -143,7 +156,8 @@ inline bool validSequencePattern(const std::string& pattern, std::string& why) {
  * place where the format argument is a variable rather than a literal.
  */
 inline bool formatPath(char* buf, std::size_t size, const std::string& fmt,
-                       int sequence) {
+                       int sequence)
+{
     const int n = snprintf(buf, size, fmt.c_str(), sequence);
     return n >= 0 && static_cast<std::size_t>(n) < size;
 }
@@ -151,21 +165,26 @@ inline bool formatPath(char* buf, std::size_t size, const std::string& fmt,
 }  // namespace toffy
 
 static inline bool pt_optional_get_ipaddr(const boost::property_tree::ptree pt,
-    const std::string& key, struct in_addr& inaddr, std::string defaultAddress) 
+                                          const std::string& key,
+                                          struct in_addr& inaddr,
+                                          std::string defaultAddress)
 {
     boost::optional<std::string> opt = pt.get_optional<std::string>(key);
     std::string addr = defaultAddress;
-    if (! opt.is_initialized() && defaultAddress.size() == 0) {
+    if (!opt.is_initialized() && defaultAddress.size() == 0) {
         return false;
     }
     if (opt.is_initialized()) {
         addr = *opt;
     }
-    int success = inet_aton( addr.c_str(), &inaddr);
+    int success = inet_aton(addr.c_str(), &inaddr);
     if (!success) {
-        toffy::log::warning() << "pt_optional_get_ipaddr() could not parse entry " << key << " : " << addr;
+        toffy::log::warning()
+            << "pt_optional_get_ipaddr() could not parse entry " << key << " : "
+            << addr;
     } else {
-        toffy::log::info() << "pt_optional_get_ipaddr set " << key << " " << addr;
+        toffy::log::info() << "pt_optional_get_ipaddr set " << key << " "
+                           << addr;
     }
     return success == 1;
 }

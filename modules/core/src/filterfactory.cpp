@@ -38,7 +38,6 @@
 #include <toffy/bta/initPlugin.hpp>
 #endif
 
-
 using namespace toffy;
 using namespace toffy::filters;
 using namespace std;
@@ -121,8 +120,8 @@ int FilterFactory::deleteFilter(std::string name)
     // An entry whose owner has already gone is not a filter: it is reported as
     // not found, like findFilter() reports it, and is erased on the way out so
     // the index does not accumulate corpses.
-    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator it =
-        _filters.find(name);
+    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator
+        it = _filters.find(name);
     if (it == _filters.end()) return 0;
 
     const bool alive = !it->second.expired();
@@ -132,8 +131,9 @@ int FilterFactory::deleteFilter(std::string name)
 
 Filter* FilterFactory::getFilter(const std::string& name) const
 {
-    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::const_iterator
-        it = _filters.find(name);
+    boost::container::flat_map<std::string,
+                               std::weak_ptr<Filter> >::const_iterator it =
+        _filters.find(name);
     if (it == _filters.end()) {
         toffy::log::warning() << name << " not found.";
         return NULL;
@@ -152,8 +152,9 @@ Filter* FilterFactory::getFilter(const std::string& name) const
 
 bool FilterFactory::findFilter(std::string name) const
 {
-    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::const_iterator
-        it = _filters.find(name);
+    boost::container::flat_map<std::string,
+                               std::weak_ptr<Filter> >::const_iterator it =
+        _filters.find(name);
     return it != _filters.end() && !it->second.expired();
 }
 
@@ -199,12 +200,10 @@ FilterPtr FilterFactory::createFilter(const std::string& type,
     // it is why the chain could be deleted without touching ownership at all.
     const FilterPtr f(created);
 
-    toffy::log::debug()
-        << "created f->name(): " << f->name() << " id(): " << f->id()
-        << "  type(): " << f->type();
+    toffy::log::debug() << "created f->name(): " << f->name()
+                        << " id(): " << f->id() << "  type(): " << f->type();
 
-    _filters.insert(
-        std::pair<std::string, std::weak_ptr<Filter> >(f->id(), f));
+    _filters.insert(std::pair<std::string, std::weak_ptr<Filter> >(f->id(), f));
 
     return f;
 }
@@ -218,10 +217,10 @@ int FilterFactory::renameFilter(const FilterPtr& f, const std::string& oldName,
     // double delete waiting for the second owner to appear.
     if (!f) return 0;
 
-    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator oldF =
-        _filters.find(oldName);
-    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator newF =
-        _filters.find(newName);
+    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator
+        oldF = _filters.find(oldName);
+    boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator
+        newF = _filters.find(newName);
 
     if (newF != _filters.end()) {
         if (!newF->second.expired()) {
@@ -241,8 +240,7 @@ int FilterFactory::renameFilter(const FilterPtr& f, const std::string& oldName,
         // remove old instance.
         _filters.erase(oldF);
     }
-    _filters.insert(
-        std::pair<std::string, std::weak_ptr<Filter> >(newName, f));
+    _filters.insert(std::pair<std::string, std::weak_ptr<Filter> >(newName, f));
 
     toffy::log::debug() << "FF stored " << newName << endl;
     return 1;
@@ -252,8 +250,9 @@ int FilterFactory::getFiltersByType(const std::string& type,
                                     std::vector<Filter*>& vec)
 {
     toffy::log::debug() << __FUNCTION__;
-    for (boost::container::flat_map<std::string, std::weak_ptr<Filter> >::iterator
-             it = _filters.begin();
+    for (boost::container::flat_map<std::string,
+                                    std::weak_ptr<Filter> >::iterator it =
+             _filters.begin();
          it != _filters.end(); it++) {
         // toffy::log::debug() << type;
         // toffy::log::debug() << (*it)->id();

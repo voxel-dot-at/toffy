@@ -19,6 +19,7 @@
 #include "toffy/graphs/boundingBox.hpp"
 
 #include <vector>
+#include <toffy/logging.hpp>
 
 class Karterl;
 
@@ -129,7 +130,6 @@ class Graph
     virtual bool isNear(RasterSegment* checkMe, int fuzz = 2,
                         int minFuzz = 5) const
     {
-        //std::cout << "ck " << segs.size() << " ";
         for (unsigned int i = 0; i < segs.size(); i++) {
             if (checkMe->isNear(segs[i], fuzz, minFuzz)) return true;
         }
@@ -138,7 +138,6 @@ class Graph
 
     virtual RasterSegment* nearest(RasterSegment* checkMe) const
     {
-        //std::cout << "ck " << segs.size() << " ";
         int min = 5000;
         RasterSegment* near = 0;
         for (unsigned int i = 0; i < segs.size(); i++) {
@@ -155,7 +154,9 @@ class Graph
     {
         cv::Rect box;
         if (segs.size() == 0) {
-            std::cerr << "ERR graph.bb size 0" << std::endl;
+            toffy::log::getLogger("toffy.graphs")
+                .warning()
+                << "Graph::bb(): no segments, returning the invalid box (-1 x -1)";
             box.width = -1;
             box.height = -1;
             return box;

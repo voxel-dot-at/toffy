@@ -27,7 +27,7 @@
 using namespace toffy;
 using namespace cv;
 
-void ExportYaml::updateConfig(const boost::property_tree::ptree& pt)
+int ExportYaml::updateConfig(const boost::property_tree::ptree& pt)
 {
     LOG(debug) << __FUNCTION__ << " " << id();
 
@@ -42,6 +42,7 @@ void ExportYaml::updateConfig(const boost::property_tree::ptree& pt)
     useFc = pt.get<bool>("options.useFc", useFc);
 
     _in_cloud = pt.get<std::string>("inputs.cloud", _in_cloud);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ExportYaml::getConfig() const

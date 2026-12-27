@@ -48,7 +48,7 @@ ImageView::ImageView()
 
 ImageView::~ImageView() { cv::destroyWindow(name() + " " + _in_img); }
 
-void ImageView::updateConfig(const boost::property_tree::ptree &pt)
+int ImageView::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -64,6 +64,7 @@ void ImageView::updateConfig(const boost::property_tree::ptree &pt)
     _waitKey = pt.get<int>("options.waitKey", -1);
 
     _in_img = pt.get<string>("inputs.img", _in_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ImageView::getConfig() const

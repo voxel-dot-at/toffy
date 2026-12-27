@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <errno.h>
+#include <toffy/logging.hpp>
 
 #include <iostream>
 
@@ -53,7 +54,7 @@ int VideoOut::loadConfig(const boost::property_tree::ptree& pt) {
     return true;
 }
 
-void VideoOut::updateConfig(const boost::property_tree::ptree &pt) {
+int VideoOut::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -67,6 +68,7 @@ void VideoOut::updateConfig(const boost::property_tree::ptree &pt) {
     scale = pt.get<double>("options.scale",scale);
 
     //_in_cloud = pt.get<std::string>("inputs.cloud",_in_cloud);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree VideoOut::getConfig() const {
@@ -143,7 +145,7 @@ void VideoOut::startSaving(const std::string& file, Frame& in)
   bool success = writer->open(file, writer->fourcc('X','2','6','4'), 20, image.size());
 
   if (!success) {
-    cerr << "Opening video file " << file << " failed! " << strerror(errno) << endl;
+    toffy::log::error() << "Opening video file " << file << " failed! " << strerror(errno) << endl;
   }
   saving = success;
 }

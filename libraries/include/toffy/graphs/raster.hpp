@@ -87,7 +87,6 @@ class RasterPoint : public cv::Point_<int>
           visited(o.visited),
           segs(o.segs)
     {
-        std::cout << "cp " << x << "," << y << " " << std::flush;
     }
 
     operator cv::Point2f() const { return cv::Point2f(x, y); }

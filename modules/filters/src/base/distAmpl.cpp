@@ -21,6 +21,7 @@
 
 //#include <sencam/BtaWrapper.hpp>
 #include <toffy/filter.hpp>
+#include <toffy/logging.hpp>
 
 #include <toffy/base/distAmpl.hpp>
 
@@ -76,7 +77,7 @@ int DistAmpl::loadConfig(const boost::property_tree::ptree& pt)
     return 1;
 }
 
-void DistAmpl::updateConfig(const boost::property_tree::ptree& pt)
+int DistAmpl::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -106,12 +107,12 @@ void DistAmpl::updateConfig(const boost::property_tree::ptree& pt)
     breaks[5] = 15000;
     coeffs[4] = 1. / 1.0800;
 
-    cout << "DA CONF!!" << _in_ampl << endl;
 
     //_out_depth = pt.get<string>("outputs.depth",_out_depth);
     //_out_ampl = pt.get<string>("outputs.ampl",_out_ampl);
 
     //update = true;
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree DistAmpl::getConfig() const
@@ -128,11 +129,9 @@ boost::property_tree::ptree DistAmpl::getConfig() const
 int DistAmpl::loadConfig(const cv::FileNode &fn)
 {
 	toffy::log::debug() << __FUNCTION__;
-	cout << "DA CONF START!!" << in_ampl <<endl;
 
 	FileNode amplRange = fn;
 	if (!checkFileNode(amplRange)) {
-		cout << "DA ??? " << fn.name() << " " << id() << endl;
 		return 0;
 	}
 	//Look for inputs
@@ -158,7 +157,6 @@ int DistAmpl::loadConfig(const cv::FileNode &fn)
 	breaks[4]= 5500;    coeffs[3]=1. / 1.0656;
 	breaks[5]=15000;    coeffs[4]=1. / 1.0800;
 
-	cout << "DA CONF!!" << in_ampl << endl;
 	return 1;
 }
 */

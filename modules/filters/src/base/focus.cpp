@@ -36,7 +36,7 @@ Focus::Focus(): Filter(Focus::id_name),
 {
 }
 
-void Focus::updateConfig(const boost::property_tree::ptree &pt) {
+int Focus::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -47,6 +47,7 @@ void Focus::updateConfig(const boost::property_tree::ptree &pt) {
 
     in_img = pt.get<string>("inputs.img",in_img);
     out_focus = pt.get<string>("outputs.focus",out_focus);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Focus::getConfig() const {

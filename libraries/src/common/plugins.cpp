@@ -28,6 +28,7 @@
 #include <ostream>
 
 #include <toffy/logging.hpp>
+#include <toffy/common/plugin_abi.hpp>  // the version gate below
 
 namespace toffy {
 namespace commons {
@@ -79,7 +80,50 @@ void *loadOne(const std::string &lib)
         return nullptr;
     }
 
-    toffy::log::info() << "Loaded plug-in filters from: " << lib;
+    // ---- the plug-in ABI gate -------------------------------------------------
+    // `init` proves the library is shaped like a toffy plug-in. It does not prove it
+    // was built against THIS toffy, and nothing else in the process can: the mangled
+    // name of a virtual call does not encode the vtable layout, a return type is not
+    // in the mangled name at all, and `RTLD_LAZY` (above, unchanged on purpose --
+    // RTLD_NOW would move when every existing plug-in reports its own missing
+    // symbols) defers even genuinely undefined symbols until the call. So a plug-in
+    // compiled against another toffy loads, registers its filters, and the
+    // disagreement surfaces as a wrong-typed virtual call on an object whose vtable
+    // the two sides read differently. That is memory corruption, not a link error, and
+    // it happens after the log line saying everything was fine.
+    //
+    // A plug-in therefore has to state which plug-in ABI it was built against.
+    // Anything that cannot state it -- every plug-in built before this check existed,
+    // and every shared library someone pointed <plugins> at by mistake -- is refused
+    // here, before a single function of it is called.
+    using AbiVersionFn = int (*)();
+    AbiVersionFn abiVersion =
+        reinterpret_cast<AbiVersionFn>(dlsym(libHandle, TOFFY_PLUGIN_ABI_SYMBOL));
+    dlerror();  // a missing version symbol is a case handled below, not an error
+    if (!abiVersion) {
+        toffy::log::error()
+            << "Refusing to load plug-in " << lib << ": it does not export "
+            << TOFFY_PLUGIN_ABI_SYMBOL << ", so it was built against a toffy older "
+            << "than this check (or is not a toffy plug-in). Its filters are NOT "
+            << "registered. Rebuild it against this toffy: a Filter subclass compiled "
+            << "against different headers has a vtable this library does not agree "
+            << "with, and neither the loader nor the linker can see it.";
+        dlclose(libHandle);
+        return nullptr;
+    }
+    const int abi = abiVersion();
+    if (abi != TOFFY_PLUGIN_ABI_VERSION) {
+        toffy::log::error()
+            << "Refusing to load plug-in " << lib << ": it declares plug-in ABI "
+            << abi << ", this libtoffy implements " << TOFFY_PLUGIN_ABI_VERSION
+            << ". Its filters are NOT registered. Rebuild it against this toffy "
+            << "(toffy/common/plugin_abi.hpp explains what makes that number move).";
+        dlclose(libHandle);
+        return nullptr;
+    }
+
+    toffy::log::info() << "Loaded plug-in filters from: " << lib
+                       << " (plug-in ABI " << abi << ")";
     init(FilterFactory::getInstance());
     handles().push_back(libHandle);
     return libHandle;

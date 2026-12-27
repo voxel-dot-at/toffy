@@ -71,7 +71,7 @@ class Split : public Filter
 
     virtual boost::property_tree::ptree getConfig() const;
 
-    void updateConfig(const boost::property_tree::ptree& pt);
+    int updateConfig(const boost::property_tree::ptree& pt);
 
    private:
     std::string _in_cloud, _out_inliers, _out_outliers;

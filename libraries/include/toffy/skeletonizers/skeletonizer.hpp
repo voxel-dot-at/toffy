@@ -38,7 +38,6 @@ class Skeletonizer {
      *
      */
     virtual void skeletonize(const cv::Mat& lines, cv::Mat& skel) = 0;
-    //virtual void configure(const rapidjson::Value& configObject) = 0;
     cv::Mat thickness;
     cv::Mat Input;
  protected:

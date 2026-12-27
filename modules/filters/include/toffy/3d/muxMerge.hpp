@@ -35,7 +35,7 @@ namespace toffy {
 		virtual ~MuxMerge() {}
 
 		//virtual int loadConfig(const boost::property_tree::ptree& pt);
-		virtual void updateConfig(const boost::property_tree::ptree &pt);
+		virtual int updateConfig(const boost::property_tree::ptree &pt);
 
 		virtual bool filter(const std::vector<Frame*>& in, Frame& out);
            private:

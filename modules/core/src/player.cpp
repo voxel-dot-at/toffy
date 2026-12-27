@@ -22,10 +22,10 @@
 
 using namespace toffy;
 
-Player::Player(): Player(toffy::log::level::debug, false) {
-}
+Player::Player() : Player(toffy::log::level::debug, false) {}
 
-Player::Player(toffy::log::level severity, bool file) {
+Player::Player(toffy::log::level severity, bool file)
+{
     // initOnce, not init: an application that configured logging in main()
     // before constructing a Player must not have its configuration replaced by
     // this constructor's defaults. P2-17.
@@ -35,7 +35,8 @@ Player::Player(toffy::log::level severity, bool file) {
     toffy::log::initOnce(cfg);
 }
 
-Player::~Player() {
+Player::~Player()
+{
     toffy::log::debug() << __FUNCTION__;
     // Used to call logging::core::get()->remove_all_sinks() here, which silenced
     // logging for the *whole process* the moment one Player went out of scope --
@@ -43,26 +44,27 @@ Player::~Player() {
     // application-owned; the application tears them down, not a library object.
 }
 
-void Player::loadFilter(std::string name, CreateFilterFn fn) {
-    FilterFactory::getInstance()->registerCreator(name,fn);
+void Player::loadFilter(std::string name, CreateFilterFn fn)
+{
+    FilterFactory::getInstance()->registerCreator(name, fn);
 }
 
-int Player::loadConfig(const std::string &configFile) {
+int Player::loadConfig(const std::string& configFile)
+{
     toffy::log::debug() << __FUNCTION__;
 
     boost::property_tree::ptree pt;
     try {
         boost::property_tree::read_xml(configFile, pt);
 
-    } catch (boost::property_tree::xml_parser_error &e) {
-        toffy::log::error() << "FB Could not open config file: "
-                                 << e.filename() << ". " << e.what()
-                                 << ", in line: " << e.line();
+    } catch (boost::property_tree::xml_parser_error& e) {
+        toffy::log::error() << "FB Could not open config file: " << e.filename()
+                            << ". " << e.what() << ", in line: " << e.line();
         return -1;
     }
 
     loadPlugins(pt);
-    return _controller.baseBank()->loadConfig(pt,configFile);
+    return _controller.baseBank()->loadConfig(pt, configFile);
 }
 
 bool Player::hasKey(const std::string& key) const
@@ -70,44 +72,44 @@ bool Player::hasKey(const std::string& key) const
     return _controller.getFrame().hasKey(key);
 }
 
-boost::any Player::getData(const std::string& key) {
+boost::any Player::getData(const std::string& key)
+{
     return _controller.getFrame().getData(key);
 }
 
-void Player::loadData(std::string key, boost::any data) {
-    _controller.getFrame().addData(key,data);
+void Player::loadData(std::string key, boost::any data)
+{
+    _controller.getFrame().addData(key, data);
 }
 
-void Player::removeData(const std::string& key) {
+void Player::removeData(const std::string& key)
+{
     _controller.getFrame().removeData(key);
 }
 
-void Player::runOnce() {
-    _controller.stepForward();
-}
+void Player::runOnce() { _controller.stepForward(); }
 
-void Player::run() {
+void Player::run()
+{
     toffy::log::debug() << __FUNCTION__;
     _controller.forward();
-
 }
 
 // Declared since the first release but never defined, so every caller got an
 // undefined-reference link error (finding A16). Delegates to Controller::stop();
 // the public signature stays void, so Controller's bool is intentionally not
 // surfaced -- changing it would be an API change, which is out of scope here.
-void Player::stop() {
+void Player::stop()
+{
     toffy::log::debug() << __FUNCTION__;
     _controller.stop();
 }
 
-void Player::loadPlugin(std::string lib) {
+void Player::loadPlugin(std::string lib) { return _controller.loadPlugin(lib); }
 
-    return _controller.loadPlugin(lib);
-}
-
-void Player::loadPlugins(const boost::property_tree::ptree& pt) {
-    toffy::log::debug() << __FILE__ << " " << __FUNCTION__ ;
+void Player::loadPlugins(const boost::property_tree::ptree& pt)
+{
+    toffy::log::debug() << __FILE__ << " " << __FUNCTION__;
 
     // P2-10: this was the only one of the three loaders that survived a missing
     // <plugins> node, and it did so by wrapping the whole loop in a try/catch --

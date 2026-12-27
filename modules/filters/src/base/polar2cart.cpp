@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <string>
+#include <toffy/logging.hpp>
 #include <iostream>
 #include <fstream>
 #include <limits.h>
@@ -49,7 +50,7 @@ Polar2Cart::Polar2Cart()
     _filter_counter++;
 }
 
-void Polar2Cart::updateConfig(const boost::property_tree::ptree &pt)
+int Polar2Cart::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -67,7 +68,6 @@ void Polar2Cart::updateConfig(const boost::property_tree::ptree &pt)
             boost::property_tree::ptree os;
             os.put_child("cameraMatrix", *ocvo);
             cv::FileStorage fs = commons::loadOCVnode(os);
-            cout << fs.getFirstTopLevelNode().name() << endl;
             fs.getFirstTopLevelNode() >> _cameraMatrix;
             fs.release();
         } else
@@ -81,6 +81,7 @@ void Polar2Cart::updateConfig(const boost::property_tree::ptree &pt)
     _in_fovy = pt.get<string>("inputs.fovy", _in_fovy);
 
     _out_img = pt.get<string>("outputs.img", _out_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Polar2Cart::getConfig() const

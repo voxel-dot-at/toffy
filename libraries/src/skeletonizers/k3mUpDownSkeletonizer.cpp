@@ -1,4 +1,5 @@
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
@@ -8,6 +9,23 @@
 #include <opencv2/ml/ml.hpp>
 
 #include "toffy/skeletonizers/k3mUpDownSkeletonizer.hpp"
+
+namespace {
+
+/// One channel per translation unit, named `toffy.skeletonizers.K3MUpDownSkeletonizer`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.skeletonizers.K3MUpDownSkeletonizer");
+    return *lg;
+}
+
+}  // namespace
+
 
 using namespace std;
 using namespace cv;
@@ -93,11 +111,11 @@ void K3MUpDownSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
     lines.copyTo(Input);
     Borders.copyTo(skel);
     if(Debugging){
-        cout << "K3MUpDownSkeletonizer : Computing thickness"<< endl;
+        log_channel().debug() << "K3MUpDownSkeletonizer : Computing thickness";
     }
     computeThickness(Input);
     if(Debugging){
-        cout << "K3MUpDownSkeletonizer : Skeletonizing" <<endl;
+        log_channel().debug() << "K3MUpDownSkeletonizer : Skeletonizing";
     }
     Mat element = cv::getStructuringElement(cv::MORPH_CROSS, cv::Size(3, 3));
     Mat blk = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(2, 2));
@@ -144,19 +162,13 @@ void K3MUpDownSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
 	r++;
     }while(modified);
     if(Debugging){
-        cout << "K3MUpDownSkeletonizer : Prepare for Tracing"<< endl;
+        log_channel().debug() << "K3MUpDownSkeletonizer : Prepare for Tracing";
     }
     readyToTrace(skel);
     if(Debugging){
-        cout << "K3MUpDownSkeletonizer : Skeletonization finished" << endl;
+        log_channel().debug() << "K3MUpDownSkeletonizer : Skeletonization finished";
     }
 }
-/*
-void K3MUpDownSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}
-*/
 Skeletonizer *K3MUpDownSkeletonizer::Create()
 {
     return new K3MUpDownSkeletonizer();

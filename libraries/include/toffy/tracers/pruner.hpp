@@ -35,7 +35,6 @@ class Pruner
 	 */
     virtual void prune(const Segments& in, Segments& out);
 
-    //virtual void configure(const rapidjson::Value& configObject) = 0;
 
     int slack;  //< constant number of pixels added to the threshold (typ. 0);
     double

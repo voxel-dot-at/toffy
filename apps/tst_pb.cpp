@@ -13,14 +13,13 @@
 #include <string.h>
 #include <bta.h>
 
-#ifdef PLAT_WINDOWS
-#include <windows.h> 
-#elif defined PLAT_LINUX
 #include <unistd.h>
 #include <time.h>
-#else
-#error "No platform defined"
-#endif
+/* P3-13: this vendored example carried `#ifdef PLAT_WINDOWS` here (and two more
+   sites below) including <windows.h>. The build defines no PLAT_WINDOWS any more,
+   and the platform policy in the top-level CMakeLists.txt refuses a Windows
+   configure, so the branch could not be reached. POSIX-only now, stated rather
+   than left as scaffolding. */
 
 static uint32_t BTAgetTickCount();
 static void wait(int ms);
@@ -124,22 +123,14 @@ static void errorHandling(BTA_Status status) {
 }
 
 static uint32_t BTAgetTickCount() {
-#   ifdef PLAT_WINDOWS
-	return GetTickCount();
-#   elif defined PLAT_LINUX
 	struct timespec ts;
 	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
 		// what can I do?
 		return 0;
 	}
 	return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-#   endif
 }
 
 static void wait(int ms) {
-#   if defined(PLAT_LINUX) || defined(linux)
 	usleep(ms * 1000);
-#   elif defined(PLAT_WINDOWS) || defined(WIN32) || defined(WIN64)
-	Sleep(ms);
-#   endif
 }

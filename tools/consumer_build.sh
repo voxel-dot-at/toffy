@@ -17,7 +17,7 @@
 #     [--link-surface ci/consumer-link-surface.txt] [--name toffy-oatpp] \
 #     [--link-target <glob>] ...   # artifact(s) the link surface is read from.
 #       Default 'lib*.so*', which is right for a library and wrong for an
-#       application: becom-knapp-wurthbox builds `boxes` and
+#       application: the camera-stack application builds `boxes` and
 #       `compute_single_box` and no toffy-facing shared library at all, so the
 #       default finds only libboxes-lic.so — 0 toffy symbols, a vacuous PASS.
 #       Name the executables for an app: --link-target boxes --link-target

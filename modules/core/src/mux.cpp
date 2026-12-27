@@ -18,20 +18,15 @@
 
 #include "toffy/mux.hpp"
 
-
 using namespace toffy;
 
+Mux::Mux(const std::string& name) : Filter(name) {}
 
-
-Mux::Mux(const std::string& name) : Filter(name) {
-}
-
-Mux::~Mux() {
-}
+Mux::~Mux() {}
 
 bool Mux::filter(const Frame& in, Frame& out)
 {
-	std::vector<Frame*> l;
-	l.push_back((Frame*)&in);
-	return filter(l,out);
+    std::vector<Frame*> l;
+    l.push_back((Frame*)&in);
+    return filter(l, out);
 }

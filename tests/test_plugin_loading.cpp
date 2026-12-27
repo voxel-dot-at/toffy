@@ -10,7 +10,7 @@
  *                                                          the dlopen handle
  *
  * The throw matters because a config with no <plugins> node is normal:
- * becom-knapp-wurthbox's own wbox.xml has none at all (testbox.xml has an empty
+ * a deployed wbox.xml has none at all (testbox.xml has an empty
  * one). Only Player::loadConfig() is on the live path, and it is the one that
  * catches -- which is why production works and why the other two have never
  * shown up as a failure. They are still public API, and still wrong.
@@ -29,6 +29,7 @@
 
 #include <toffy/controller.hpp>
 #include <toffy/filterbank.hpp>
+#include <toffy/common/plugin_abi.hpp>
 
 using boost::property_tree::ptree;
 
@@ -190,4 +191,89 @@ TEST(PluginLoadingP210, FilterBankPathRecordsTheHandleToo)
     fb.loadPlugins(configWithOnePlugin(TOFFY_TEST_PLUGIN));
 
     EXPECT_EQ(before + 1, toffy::commons::plugins::loadedHandles().size());
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// The plug-in ABI gate.
+//
+// Why these exist: `loadOne()` used to ask a library for exactly one symbol,
+// `init`, and then call it. A plug-in built against a different toffy answers that
+// question correctly and is still a memory-corruption hazard, because nothing about
+// the disagreement shows up as a symbol the loader can miss -- a virtual call's
+// mangled name does not encode the vtable layout, and `RTLD_LAZY` defers even
+// genuinely undefined symbols until the first call. So the previous tests in this
+// file ("a missing library is handled") could all stay green while a real plug-in
+// walked on a vtable the two sides read differently.
+//
+// A plug-in must now declare `toffy_plugin_abi_version`, and the three cases below
+// are the whole interesting state space: declares the right one, declares a wrong
+// one, declares nothing (which is every plug-in built before the check existed).
+// The observable that matters is not the log line, it is that the refused library's
+// filters never reach the factory.
+// ════════════════════════════════════════════════════════════════════════════
+
+namespace {
+
+/// Whether a *creator* is registered -- not `findFilter()`, which asks whether a
+/// live instance exists. A refused plug-in never gets to call registerCreator(), so
+/// this is the query that shows the gate holding.
+bool creatorRegistered(const std::string& type)
+{
+    return toffy::FilterFactory::hasCreator(type);
+}
+
+}  // namespace
+
+TEST(PluginAbiGate, APlugInDeclaringTheCurrentAbiIsAccepted) {
+    // The positive control for the gate: without it, the two refusals below could
+    // pass because the loader rejects everything.
+    // No "not registered before" precondition: an earlier test in this binary loads
+    // the same fixture, and that is fine. What has to be true is that THIS load was
+    // not refused, which the log assertion at the end checks.
+    Capture cap;
+    ExposedFilterBank fb;
+    EXPECT_NO_THROW(fb.loadPlugins(configWithOnePlugin(TOFFY_TEST_PLUGIN)));
+    EXPECT_TRUE(creatorRegistered("test.p210plugin"))
+        << "a plug-in declaring the ABI this library implements must still load -- "
+           "a gate that refuses everything is indistinguishable from a working one";
+    EXPECT_EQ(std::string::npos, cap.text().find("Refusing"))
+        << "the positive control. Without it the two refusals below could pass because "
+           "the loader rejects every library: " << cap.text();
+}
+
+TEST(PluginAbiGate, APlugInThatCannotStateItsAbiIsRefusedAndNotRegistered) {
+    // What every plug-in built before this check looks like. Refusing it is a
+    // behaviour change for anyone deploying one: its filters disappear with an error
+    // naming the file, instead of being registered and corrupting at the first
+    // virtual call. Rebuilding against this toffy is the fix, and the message says so.
+    EXPECT_FALSE(creatorRegistered("test.p210stale"));
+    Capture cap;
+    ExposedFilterBank fb;
+    EXPECT_NO_THROW(fb.loadPlugins(configWithOnePlugin(TOFFY_TEST_PLUGIN_STALE)));
+
+    EXPECT_FALSE(creatorRegistered("test.p210stale"))
+        << "the gate's whole promise: nothing from a refused library reaches the "
+           "factory, because a registered filter from a mismatched vtable is a crash "
+           "with a config file attached";
+    const std::string text = cap.text();
+    EXPECT_NE(std::string::npos, text.find(TOFFY_TEST_PLUGIN_STALE))
+        << "the message must name the file: " << text;
+    EXPECT_NE(std::string::npos, text.find(TOFFY_PLUGIN_ABI_SYMBOL))
+        << "the message must name the symbol that is missing, or the reader has no "
+           "way to tell 'stale plug-in' from 'not a plug-in': " << text;
+}
+
+TEST(PluginAbiGate, APlugInDeclaringADifferentAbiIsRefusedAndNamedByNumber) {
+    EXPECT_FALSE(creatorRegistered("test.p210wrongver"));
+    Capture cap;
+    ExposedFilterBank fb;
+    EXPECT_NO_THROW(fb.loadPlugins(configWithOnePlugin(TOFFY_TEST_PLUGIN_WRONGVER)));
+
+    EXPECT_FALSE(creatorRegistered("test.p210wrongver"))
+        << "a declared-but-different ABI is the same hazard as an undeclared one";
+    const std::string text = cap.text();
+    EXPECT_NE(std::string::npos, text.find("999"))
+        << "the report must carry the number the plug-in asked for, and this "
+           "library's number, or the mismatch cannot be diagnosed from the log: "
+        << text;
 }

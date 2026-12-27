@@ -47,7 +47,7 @@ Colorize::Colorize()
 
 Colorize::~Colorize() {}
 
-void Colorize::updateConfig(const boost::property_tree::ptree& pt)
+int Colorize::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -75,6 +75,7 @@ void Colorize::updateConfig(const boost::property_tree::ptree& pt)
     } else {
         colormap_value = COLORMAP_JET;
     }
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Colorize::getConfig() const

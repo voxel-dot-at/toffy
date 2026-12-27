@@ -1,4 +1,5 @@
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
@@ -8,6 +9,23 @@
 #include <opencv2/ml/ml.hpp>
 
 #include "toffy/skeletonizers/k3mSkeletonizer.hpp"
+
+namespace {
+
+/// One channel per translation unit, named `toffy.skeletonizers.K3MSkeletonizer`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.skeletonizers.K3MSkeletonizer");
+    return *lg;
+}
+
+}  // namespace
+
 
 using namespace std;
 using namespace cv;
@@ -95,11 +113,11 @@ void K3MSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
     lines.copyTo(Input);
     Borders.copyTo(skel);
     if(Debugging){
-        cout << "K3MSkeletonizer : Computing thickness"<< endl;
+        log_channel().debug() << "K3MSkeletonizer : Computing thickness";
     }
     computeThickness(Input);
     if(Debugging){
-        cout << "K3MSkeletonizer : Skeletonizing" <<endl;
+        log_channel().debug() << "K3MSkeletonizer : Skeletonizing";
     }
     Mat element = cv::getStructuringElement(cv::MORPH_CROSS, cv::Size(3, 3));
 
@@ -135,19 +153,13 @@ void K3MSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel){
 
     }while(modified);
     if(Debugging){
-        cout << "K3MSkeletonizer : Prepare for Tracing"<< endl;
+        log_channel().debug() << "K3MSkeletonizer : Prepare for Tracing";
     }
     readyToTrace(skel);
     if(Debugging){
-        cout << "K3MSkeletonizer : Skeletonization finished" << endl;
+        log_channel().debug() << "K3MSkeletonizer : Skeletonization finished";
     }
 }
-/*
-void K3MSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}
-*/
 Skeletonizer *K3MSkeletonizer::Create()
 {
     return new K3MSkeletonizer();
@@ -178,7 +190,9 @@ void K3MSkeletonizer::computeThickness(const Mat& in) {
         cv::minMaxLoc(lines, 0, &max);
         done = (max == 0);
 	if (max==1 && count>500) {
-	    cout << "HOPPALA!!! mx " << max << endl;
+	    log_channel().warning()
+            << "erode(): not converging -- " << count
+            << " erosions and the tallest ridge is still " << max;
 	    imshow("lines" , lines>0);
 	    imshow("thickness" , thickness);
 	    waitKey(100);

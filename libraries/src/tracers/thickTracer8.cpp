@@ -6,6 +6,7 @@
  */
 
 #include <opencv2/imgproc/types_c.h>
+#include <toffy/logging.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -13,13 +14,27 @@
 
 #include "toffy/tracers/thickTracer8.hpp"
 
+namespace {
+
+/// One channel per translation unit, named `toffy.tracers.ThickTracer8`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.tracers.ThickTracer8");
+    return *lg;
+}
+
+}  // namespace
+
+
 using namespace cv;
 using namespace std;
 // using namespace rapidjson;
 
-const bool dumpTracerDetails = false;
-const bool trc = false;      // really low level stuff
-const bool dumpFix = false;  // fixup stage
 
 /****************************************UTILITY
  * FCT***************************************************/
@@ -241,9 +256,6 @@ static int getAllNeighs(const cv::Mat& in, int x, int y, Point neigh[8])
         x7 = nxt[x];
         if (x < in.cols - 1) x8 = nxt[x + 1];
     }
-    if (trc)
-        cout << "ALLNEI " << x1 << x2 << x2 << x3 << x4 << x5 << x6 << x6 << x8
-             << endl;
     if (x1) {
         neigh[0].x = x + 1;
         neigh[0].y = y;
@@ -311,27 +323,6 @@ ThickTracer8::ThickTracer8()
     neighbors = 8;
     debugging = false;
 }
-/*
-void ThickTracer8::configure(const Value &configObject)
-{
-    const char* skeletonizerClass = configObject["Skeletonizer"].GetString();
-    neighbors = configObject["Neighbors"].GetInt();
-    if(skeletonizerClass == 0 || (neighbors != 4 && neighbors != 8)){
-        cout << "WHAT HAVE YOU DONE?\nYOU KILLED US ALL!" << endl;
-        exit(0);
-    }
-    SkeletonizerFactory* Factory = SkeletonizerFactory::Get();
-    if(reaper != 0){
-        delete reaper;
-        reaper = 0;
-    }
-    Debugging = configObject["Debug"].GetBool();
-    reaper = Factory->getSkeletonizer(skeletonizerClass);
-    reaper->configure(configObject);
-
-    neighbors = 8;
-}
-*/
 
 ThickTracer8::~ThickTracer8()
 {
@@ -352,8 +343,7 @@ void ThickTracer8::trace(const Mat& mat)
     if (debugging) {
         Mat sk;
         resize(*skeleton, sk, Size(0, 0), 2, 2, INTER_NEAREST);
-        cout << "ThickTracer8 : Total : Found " << points.size() << " points"
-             << endl;
+        log_channel().debug() << "ThickTracer8 : Total : Found " << points.size() << " points";
         imshow("SK", sk > 0);
     }
 
@@ -364,21 +354,8 @@ void ThickTracer8::trace(const Mat& mat)
     followLines(*skeleton, points, segments);
 
     if (debugging) {
-        cout << "ThickTracer8 : Total : Found " << segments.size()
-             << " Segments" << endl;
-    }
-    if (dumpTracerDetails) {
-        cout << "ThickTracer8 - dump segs" << endl;
-        for (size_t i = 0; i < segments.size(); i++) {
-            cout << "seg " << i << "\t" << *segments[i] << endl;
-        }
-        for (size_t i = 0; i < points.size(); i++) {
-            cout << "pt " << i << "\t" << *points[i] << endl;
-
-            for (size_t j = 0; j < points[i]->segs.size(); j++) {
-                cout << "\tseg " << j << "\t" << *points[i]->segs[j] << endl;
-            }
-        }
+        log_channel().debug() << "ThickTracer8 : Total : Found " << segments.size()
+             << " Segments";
     }
 }
 
@@ -389,7 +366,6 @@ void ThickTracer8::findEndpoints(const cv::Mat& in)
     int ends = 0, crosses = 0;
     // Scan the Image
     const unsigned char* cur;
-    cout << dec;
     // Rows
     for (int i = 0; i < in.rows; i++) {
         // get line ptr
@@ -406,15 +382,11 @@ void ThickTracer8::findEndpoints(const cv::Mat& in)
             // cout << "ct " << j <<","<<i << " " << z <<  endl;
 
             if (z == 1 || z == 0) {
-                if (dumpTracerDetails) cout << "end " << j << "," << i << endl;
                 addPoint(new RasterPoint(j, i, endPoint,
                                          reaper->thickness.at<uchar>(i, j)));
                 ends++;
             } else if (z == 2) {
-                if (false && dumpTracerDetails)
-                    cout << "  inline " << j << "," << i << endl;
             } else if (z > 2) {
-                if (trc) cout << "cross " << j << "," << i << endl;
                 crosses++;
                 addPoint(new RasterPoint(j, i, crossingPoint,
                                          reaper->thickness.at<uchar>(i, j)));
@@ -422,8 +394,8 @@ void ThickTracer8::findEndpoints(const cv::Mat& in)
         }
     }
     if (debugging) {
-        cout << "ThickTracer8 : Found " << ends << " endpoints and " << crosses
-             << " crossingpoints" << endl;
+        log_channel().debug() << "ThickTracer8 : Found " << ends << " endpoints and " << crosses
+             << " crossingpoints";
     }
 }
 
@@ -446,22 +418,6 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
     int id = 0;
     int i;
 
-    if (trc)
-        for (i = 0; i < (int)pts.size(); i++) {
-            RasterPoint& pt = *pts[i];
-            if (pt.type != crossingPoint) {
-                continue;
-            }
-            cout << " DUMP CROSSP " << pt << endl;
-        }
-    if (trc)
-        for (i = 0; i < (int)pts.size(); i++) {
-            RasterPoint& pt = *pts[i];
-            if (pt.type == crossingPoint) {
-                continue;
-            }
-            cout << " DUMP      P " << pt << endl;
-        }
 
     // handle crossing points first:
     for (i = 0; i < (int)pts.size(); i++) {
@@ -470,7 +426,6 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
             continue;
         }
 
-        if (trc) cout << " START CROSSP " << pt << endl;
 
         // crossing points are special: they can have multiple connections.
         //
@@ -486,7 +441,6 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
             RasterPoint* helper = findPoint(neigh[j].x, neigh[j].y);
             if (!helper) continue;
             if (helper->type != crossingPoint) continue;
-            if (trc) cout << "C-C chk " << *helper << endl;
             // now check if we have a segment already
             if (!segments.contains(&pt, helper)) {
                 // nope, does not exist yet..:
@@ -500,11 +454,9 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
                 segs.push_back(newSeg);
                 newSeg->start->segs.push_back(newSeg);
                 newSeg->end->segs.push_back(newSeg);
-                if (dumpTracerDetails)
-                    cout << "C-C seg added " << *newSeg << endl;
+                log_channel().trace() << "C-C seg added " << *newSeg;
             } else {
-                if (dumpTracerDetails)
-                    cout << "C-C seg already there to " << *helper << endl;
+                log_channel().trace() << "C-C seg already there to " << *helper;
             }
         }
 
@@ -514,9 +466,8 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
         if (!hasNeighbours) continue;
 
         while (hasNeighbours) {
-            if (trc)
-                cout << " START FOLLOW " << pt << " NEIGHU " << hex << count
-                     << dec << endl;
+            log_channel().trace() << " START FOLLOW " << pt << " NEIGHU " << hex << count
+                << dec;
 
             RasterSegment* newSeg = new RasterSegment();
             RasterSegment& seg = *newSeg;
@@ -536,7 +487,6 @@ void ThickTracer8::followLines(cv::Mat& mat, std::vector<RasterPoint*>& pts,
             hasNeighbours = count > 0;
         }
     }
-    if (trc) cout << "ENDPTS-------" << endl;
     // then go for end points; this triggers end--end lines w/o crossingpoints
     for (i = 0; i < (int)pts.size(); i++) {
         RasterPoint& pt = *pts[i];
@@ -580,8 +530,7 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
     x = start.x;
     y = start.y;
 
-    if (dumpTracerDetails)
-        cout << "trc start " << x << "," << y << "------" << endl;
+    log_channel().trace() << "trc start " << x << "," << y << "------";
 
     seg.start = &start;
     // chain code : 0 is up:
@@ -618,14 +567,11 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
         x = p.x;
         y = p.y;
 
-        if (false && dumpTracerDetails)
-            cout << "  trc nxt: " << p << " " << count << " b=" << hex
-                 << (int)bits << dec << " i=" << i << endl;
 
         helper = findPoint(x, y);
         if (helper && helper->type == crossingPoint) {
             // unconditial stop - crossingPoint has been visited in other iterations.
-            if (trc) cout << "  trc: stop at X point " << *helper << endl;
+            log_channel().trace() << "  trc: stop at X point " << *helper;
             break;
         }
 
@@ -643,9 +589,6 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
                                                   thickness->at<char>(y, x)));
             }
         }
-        if (false && dumpTracerDetails)
-            cout << "  trc: " << p << " " << count << " b=" << hex << (int)bits
-                 << dec << endl;
         if (false) {  // single-step tracing
             Mat ii;
             resize(in, ii, Size(0, 0), 4, 4, INTER_NEAREST);
@@ -656,13 +599,9 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
         count =
             getNeighs(in, p.x, p.y, dir, neigh, &bits);  // Check for next pixel
 
-        if (dumpTracerDetails)
-            cout << "  trc nxt2: " << p << " " << count << " b=" << hex
-                 << (int)bits << dec << " count=" << count << endl;
     }
     // end of segment...
-    if (dumpTracerDetails)
-        cout << "trc fin @" << x << "," << y << " count " << count << endl;
+    log_channel().trace() << "trc fin @" << x << "," << y << " count " << count;
 
     // we hit a stage where we have any number of neighbours (!=1).
     // as we count only unvisited points, this could mean that we
@@ -676,14 +615,10 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
     // Shoudn't be happening!
     if (helper) {
         if (helper->type == endPoint) {
-            if (trc)
-                cout << " helper is endpoint "
-                     << endl;  // helper->visited = true;
-        } else if (trc)
-            cout << " helper is not endpoint " << helper->type << endl;
+        }
     } else {
-        cout << "WRN no endpoint found for " << x << "," << y << " "
-             << seg.pts.size() << endl;
+        log_channel().warning() << "WRN no endpoint found for " << x << "," << y << " "
+             << seg.pts.size();
         // -> there must be a crossing point nearby
         vector<RasterPoint*> neighs;
 
@@ -693,14 +628,12 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
              i++) {  // pick the first crossing point that we can get
             if (neigh[i].x < 0) continue;
             helper = findPoint(neigh[i].x, neigh[i].y);
-            if (trc && helper) cout << "  TST " << *helper << endl;
             if (helper && helper->type == crossingPoint) {
                 // now we have a candidate; it COULD be in our chain already
                 if (last != *helper) {
                     // found = true;
                     break;
                 } else {
-                    if (trc) cout << "   TST CHAINED! " << *helper << endl;
                 }
             }
         }
@@ -708,7 +641,7 @@ void ThickTracer8::followLine(cv::Mat& in, RasterPoint& start,
         if (!helper) {
             // we're at an end point, p.ex. at the image border. create one.
             helper = new RasterPoint(x, y, endPoint, thickness->at<char>(y, x));
-            cout << "no help - add end at " << *helper << endl;
+            log_channel().debug() << "no help - add end at " << *helper;
             addPoint(helper);
         }
     }

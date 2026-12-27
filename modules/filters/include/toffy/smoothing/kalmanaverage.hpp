@@ -45,7 +45,7 @@ namespace smoothing {
 
 	//virtual int loadConfig(const boost::property_tree::ptree& pt);
 	virtual boost::property_tree::ptree getConfig() const;
-	virtual void updateConfig(const boost::property_tree::ptree &pt);
+	virtual int updateConfig(const boost::property_tree::ptree &pt);
 
 	static Filter* creator() {return new KalmanAverage();}
 	static Filter* kalmanAverageCreator() {return new KalmanAverage();}

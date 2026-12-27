@@ -14,6 +14,7 @@
   limitations under the License.
 */
 #include <limits.h>
+#include <toffy/logging.hpp>
 
 #include <boost/date_time/posix_time/posix_time.hpp>
 #include <boost/foreach.hpp>
@@ -165,7 +166,7 @@ bool SampleConsensus::segmentPlane(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud,
 
     bool success = ransac.computeModel(1);
     if (!success) {
-        cout << " could not ransac - skip!" << endl;
+    toffy::log::warning() << " could not ransac - skip!" << endl;
         return false;
     }
 
@@ -276,7 +277,7 @@ bool SampleConsensus::segmentCylinder(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud,
     // Obtain the cylinder inliers and coefficients
     //  seg.segment (*inliers_cylinder, *coefficients_cylinder);
     seg.segment(*inliers_cylinder, *coefficients_cylinder);
-    std::cerr << "Cylinder coefficients: " << *coefficients_cylinder
+    toffy::log::debug() << "Cylinder coefficients: " << *coefficients_cylinder
               << std::endl;
 
     // Write the cylinder inliers to disk
@@ -363,14 +364,11 @@ bool SampleConsensus::runRegionGrowing(
     reg.extract(clusters);
 
     LOG(debug) << "------------- " << cnt;
-    std::cout << "Number of clusters is equal to " << clusters.size()
+    toffy::log::debug() << "Number of clusters is equal to " << clusters.size()
               << std::endl;
     if (clusters.size()) {
-        std::cout << "First cluster has " << clusters[0].indices.size()
+    toffy::log::debug() << "First cluster has " << clusters[0].indices.size()
                   << " points." << std::endl;
-        std::cout << "These are the indices of the points of the initial"
-                  << std::endl
-                  << "cloud that belong to the first cluster:" << std::endl;
     } else {
         return false;
     }
@@ -382,8 +380,6 @@ bool SampleConsensus::runRegionGrowing(
     extract.setNegative(false);
 
     while (i < clusters.size()) {
-        std::cout << "cluster " << i << " has " << clusters[i].indices.size()
-                  << std::endl;
         char buf[64];
         snprintf(buf, sizeof(buf), "out/clust_%d_%d.pcd", cnt, i);
 
@@ -511,8 +507,6 @@ bool SampleConsensus::runEuclideanOld(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud,
 
         // Get the points associated with the planar surface
         extract.filter(*cloud_plane);
-        std::cout << "PointCloud representing the planar component: "
-                  << cloud_plane->size() << " data points." << std::endl;
 
         char buf[64];
         snprintf(buf, sizeof(buf), "out/clust_eucl_%d_%d.pcd", cnt, i);
@@ -564,7 +558,7 @@ bool SampleConsensus::runMinCut(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud,
     std::vector<pcl::PointIndices> clusters;
     seg.extract(clusters);
 
-    std::cout << "Maximum flow is " << seg.getMaxFlow() << std::endl;
+    toffy::log::debug() << "Maximum flow is " << seg.getMaxFlow() << std::endl;
 
     unsigned int i = 0;
     pcl::PCDWriter _w;
@@ -575,8 +569,6 @@ bool SampleConsensus::runMinCut(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud,
     extract.setNegative(false);
 
     while (i < clusters.size()) {
-        std::cout << "cluster " << i << " has " << clusters[i].indices.size()
-                  << std::endl;
         char buf[64];
         snprintf(buf, sizeof(buf), "out/clust_mincut_%d_%d.pcd", cnt, i);
 
@@ -692,7 +684,7 @@ boost::property_tree::ptree SampleConsensus::getConfig() const
     return pt;
 }
 
-void SampleConsensus::updateConfig(const boost::property_tree::ptree& pt)
+int SampleConsensus::updateConfig(const boost::property_tree::ptree& pt)
 {
     using namespace boost::property_tree;
 
@@ -749,4 +741,5 @@ void SampleConsensus::updateConfig(const boost::property_tree::ptree& pt)
     LOG(debug) << "set up for " << sampleTypeNames[type] << " iters "
                << maxIters << " thresh " << threshold << " outputPC2? "
                << outputPC2;
+               return 1;  // applied (A23: updateConfig reports a result)
 }

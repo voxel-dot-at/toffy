@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/core.hpp>
 
@@ -41,7 +42,7 @@ ReprojectPCL::ReprojectPCL(): Filter(ReprojectPCL::id_name,_filter_counter),
     _filter_counter++;
 }
 
-void ReprojectPCL::updateConfig(const boost::property_tree::ptree &pt) {
+int ReprojectPCL::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -56,7 +57,6 @@ void ReprojectPCL::updateConfig(const boost::property_tree::ptree &pt) {
 	    cv::FileStorage fs = commons::loadOCVnode(os);
 	    //Mat val;
 	    fs.getFirstTopLevelNode() >> _cameraMatrix;
-	    cout << fs.getFirstTopLevelNode().name() << endl;
 	    fs.release();
 	} else {
 	    toffy::log::debug() << "Node cameraMatrix is not opencv.";
@@ -70,6 +70,7 @@ void ReprojectPCL::updateConfig(const boost::property_tree::ptree &pt) {
     _out_cloud = pt.get<string>("outputs.cloud",_out_cloud);
     _world = pt.get<bool>("options.world", _world);
     _in_transf = pt.get<string>("inputs.transf",_in_transf);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ReprojectPCL::getConfig() const

@@ -93,7 +93,7 @@ class CapturerFilter : public Filter
     /**
      * @brief loadConfig
      * @param pt
-     * @return Positive when success, negative or 0 when failled
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      *
      * Base config loader for capturers
      *
@@ -110,7 +110,7 @@ class CapturerFilter : public Filter
      * @brief updateConfig
      * @param pt
      */
-    virtual void updateConfig(const boost::property_tree::ptree &pt);
+    virtual int updateConfig(const boost::property_tree::ptree &pt);
 
     /**
      * @brief connect

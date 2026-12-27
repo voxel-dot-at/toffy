@@ -9,6 +9,7 @@
 #include <toffy/common/plugins.hpp>
 #include <toffy/filter.hpp>
 #include <toffy/filterfactory.hpp>
+#include <toffy/common/plugin_abi.hpp>
 
 namespace {
 /// Minimal filter the plug-in registers, so the test can observe that init() ran
@@ -29,3 +30,7 @@ extern "C" void init(toffy::FilterFactory *ff)
     ff->registerCreator("test.p210plugin",
                         []() -> toffy::Filter * { return new PluginMarkerFilter(); });
 }
+
+// The current plug-in ABI: this fixture is the reference example of what a plug-in
+// must export, so it declares the version rather than being exempt from the check.
+TOFFY_PLUGIN_ABI_EXPORT()

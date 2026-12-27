@@ -39,7 +39,12 @@ public:
      * @param name Valid options are:
      * "erodeskeletonizer","thickskeletonizer","k3mskeletonizer", "k3mppskeletonizer", "k3mupdown"
      * the last one is preferred.
-     * @return a Skeletonizer instance is returned. On error, null is returned. You might need to configure it before it is usable.
+          * @return a Skeletonizer instance, or null if the name is not registered -- the caller
+     * must check for null. There is no configuration step to call afterwards: the algorithms
+     * take their parameters from their constructors and from the arguments of skeletonize().
+     * (A `configure(const rapidjson::Value&)` hook existed in commented-out form in every
+     * skeletonizer and tracer until 2026-12-26; it was never declared live, never called, and
+     * RapidJSON is not part of the build. See cleanup/plan/second-pass.md, P2-21.)
      */
     Skeletonizer* getSkeletonizer(const std::string &name = "k3mupdown");
 };

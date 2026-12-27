@@ -55,7 +55,7 @@ bool FilterBank::filter(const Frame& in, Frame& out)
 
         } catch (std::exception& e) {
             toffy::log::error() << name() << "::" << __FUNCTION__
-                                     << " Exception in " << _pipe[i]->name();
+                                << " Exception in " << _pipe[i]->name();
             toffy::log::error()
                 << name() << "::" << __FUNCTION__ << " " << e.what();
         }
@@ -108,8 +108,8 @@ int FilterBank::handleConfigItem(
             return -1;
         }
         FilterBank* fb = static_cast<FilterBank*>(group.get());
-        toffy::log::debug() << "FG RECURSE NEW FB #" << it->second.size()
-                                 << " " << it->second.data();
+        toffy::log::debug() << "FG RECURSE NEW FB #" << it->second.size() << " "
+                            << it->second.data();
         fb->loadFileConfig(it->second.data());
         // add() shares; `group` going out of scope here does not destroy it.
         add(std::move(group));
@@ -125,7 +125,18 @@ int FilterBank::handleConfigItem(
         if (f) {
             add(std::move(f));
         } else {
-            return 0;
+            // A23: -1, replacing the 0 that used to be here. This is the "no such
+            // filter type" case, and under the convention that is a FAILURE to apply,
+            // not a legitimate "nothing applied" -- which matters twice over. It is
+            // what keeps the legacy throw alive: the old loop counted 0 as an error,
+            // so the throw for an unknown type was running on a value whose agreed
+            // meaning had nothing to do with it (and the test that pins that throw,
+            // UnregisteredFilterIsNamedAndTheLegacyThrowStays, failed the moment the
+            // loop moved to `ret < 0` -- the pairing was load-bearing and invisible).
+            // It also puts this case next to the one above it: a failed <filterGroup>
+            // already returned -1 here, and `if (!ret)` did not count THAT, so the two
+            // failure modes of the same function disagreed about which one mattered.
+            return -1;
         }
     }
     return 1;
@@ -168,16 +179,15 @@ int FilterBank::loadConfig(
     const boost::property_tree::ptree::const_iterator& begin,
     const boost::property_tree::ptree::const_iterator& end)
 {
-    toffy::log::debug()
-        << "FilterBank::" << type() << "::" << __FUNCTION__ << "(begin, end)";
-    int errors = 0;
-    for (boost::property_tree::ptree::const_iterator it = begin; it != end;
-         ++it) {
-        toffy::log::debug()
-            << "FB  iter " << it->first << "\t" << it->second.size();
-        int ret = this->handleConfigItem(configFile, it);
-        if (!ret) errors++;
-    }
+    toffy::log::debug() << "FilterBank::" << type() << "::" << __FUNCTION__
+                        << "(begin, end)";
+    // One loop for both entry points (see loadConfigItems): the legacy path passes
+    // a null report, which keeps its behaviour identical -- including the
+    // `if (!ret)` rule, which counts 0 as an error and a -1 (a failed filterGroup)
+    // as NOT one. tryLoadConfig does report a -1; the divergence is recorded rather
+    // than silently corrected, because correcting it changes which configurations
+    // throw.
+    const int errors = loadConfigItems(configFile, begin, end, nullptr);
     if (errors) {
         LOG(error) << errors
                    << " errors detected! Expect this application to FAIL!";
@@ -209,9 +219,8 @@ void FilterBank::insert(int pos, FilterPtr f)
     // [0, size()] used to be undefined behaviour, because the old body did
     // `_pipe.insert(_pipe.begin() + pos, f)` unchecked.
     if (pos < 0 || static_cast<size_t>(pos) > _pipe.size()) {
-        toffy::log::error()
-            << id() << "::insert: position " << pos << " out of range 0.."
-            << _pipe.size();
+        toffy::log::error() << id() << "::insert: position " << pos
+                            << " out of range 0.." << _pipe.size();
         throw std::out_of_range("FilterBank::insert: position " +
                                 std::to_string(pos) + " out of range 0.." +
                                 std::to_string(_pipe.size()));
@@ -222,16 +231,14 @@ void FilterBank::insert(int pos, FilterPtr f)
 int FilterBank::loadConfig(const boost::property_tree::ptree& pt,
                            const std::string& confFile /*= ""*/)
 {
-    toffy::log::debug()
-        << __FUNCTION__ << " " << __LINE__ << " " << confFile;
+    toffy::log::debug() << __FUNCTION__ << " " << __LINE__ << " " << confFile;
     // const boost::property_tree::ptree& ptRead = pt;
     boost::optional<const boost::property_tree::ptree&> pfilters =
         pt.get_child_optional("toffy");
     //TODO we keep working with configs not enclosed in a root <toffy> for compatibility
     if (!pfilters) {
         toffy::log::warning()
-            << "Could not open config file: "
-            << "Missing root node <toffy>.\n"
+            << "Could not open config file: " << "Missing root node <toffy>.\n"
             << "Add <toffy> as root node to remove this error.";
         return -1;
     } else {
@@ -255,13 +262,159 @@ int FilterBank::loadFileConfig(const std::string& confFile)
             << __FUNCTION__ << " first node " << pt.begin()->first;
 
     } catch (boost::property_tree::xml_parser_error& e) {
-        toffy::log::error()
-            << "FB Could not open config file: " << e.filename() << ". "
-            << e.what() << ", in line: " << e.line();
+        toffy::log::error() << "FB Could not open config file: " << e.filename()
+                            << ". " << e.what() << ", in line: " << e.line();
         return -1;
     }
     // if needed for inherited filterbanks, use FilterBank:: here to avoid confusion with embedded files
     return loadConfig(pt, confFile);
+}
+
+int FilterBank::loadConfigItems(
+    const std::string& configFile,
+    boost::property_tree::ptree::const_iterator begin,
+    boost::property_tree::ptree::const_iterator end, ConfigReport* rep)
+{
+    int errors = 0;
+    for (boost::property_tree::ptree::const_iterator it = begin; it != end;
+         ++it) {
+        toffy::log::debug()
+            << "FB  iter " << it->first << "\t" << it->second.size();
+        if (rep == NULL) {
+            // The legacy path, unchanged: same virtual, same error rule.
+            const int ret = this->handleConfigItem(configFile, it);
+            // A23: `ret < 0`, replacing `if (!ret)`. The old rule was wrong in both
+            // directions and the measurement of who is affected is in
+            // cleanup/plan/controller-extraction.md ("A23 -- DECIDED"): only ONE live
+            // filter returns 0 from loadConfig (Cond, when a <cond/> declares no
+            // dependent filters -- a valid configuration; DistAmpl's `return 0` looked
+            // like a second case and is inside a /* */ block), so under the old rule a
+            // perfectly valid empty <cond/> incremented `errors` and a config with one
+            // of them could abort a pipeline that had always worked. The other
+            // direction: `handleConfigItem` returns -1 when a nested <filterGroup>
+            // failed, and `!ret` did not count that, so a failing sub-bank never
+            // reached the throw. Both fixes land together because both follow from the
+            // one convention; the tests are config_convention's BankCountsOnlyRealErrors
+            // and CondEmptyDoesNotAbortTheBank.
+            if (ret < 0) errors++;
+        } else if (!handleConfigItemReporting(configFile, it, *rep)) {
+            errors++;
+        }
+    }
+    return errors;
+}
+
+bool FilterBank::handleConfigItemReporting(
+    const std::string& configFile,
+    const boost::property_tree::ptree::const_iterator& it, ConfigReport& rep)
+{
+    // The same three branches as handleConfigItem(), with the reason captured at
+    // each point where the legacy version returns a bare int or drops one. Object
+    // graph effects are identical: a created filter is added whether or not it
+    // liked its configuration, exactly as the legacy path does.
+    const std::string name = it->first;
+    const std::string where =
+        configFile.empty() ? name : configFile + "/" + name;
+
+    if (name == "filterGroup") {
+        FilterPtr group = ff->createFilter(name);
+        if (!group) {
+            rep.error(where, "the filterGroup sub-bank could not be created");
+            return false;
+        }
+        FilterBank* fb = static_cast<FilterBank*>(group.get());
+        const std::string ref = it->second.data();
+        ConfigReport child;
+        child.merge(
+            fb->tryLoadFileConfig(ref));  // legacy dropped this return value
+        add(std::move(group));
+        rep.merge(child);
+        return child.ok();
+    }
+
+    if (name == "<xmlcomment>" || name == "globals" || name == "plugins")
+        return true;  // skipped by design
+
+    FilterPtr f = ff->createFilter(name);
+    if (!f) {
+        rep.error(where,
+                  "no filter type `" + name +
+                      "` is registered, so this part of the pipeline is "
+                      "missing; check the spelling or load the plugin that "
+                      "provides it");
+        return false;
+    }
+
+    boost::property_tree::ptree pnode;
+    pnode.add_child(name, it->second);
+    f->bank(this);
+    // The one place the filter's own answer is captured. The legacy path calls
+    // f->loadConfig() and ignores the value, on the documented grounds that no
+    // meaning was ever agreed (A23); Filter::tryLoadConfig keeps the ambiguity
+    // visible instead of deciding it here.
+    rep.merge(f->tryLoadConfig(pnode));
+    add(std::move(f));
+    return true;
+}
+
+ConfigReport FilterBank::tryLoadFileConfig(const std::string& confFile)
+{
+    ConfigReport rep;
+    boost::property_tree::ptree pt;
+    try {
+        boost::property_tree::read_xml(confFile, pt);
+    } catch (boost::property_tree::xml_parser_error& e) {
+        rep.error(confFile, "could not be read: " + std::string(e.what()) +
+                                " (line " + std::to_string(e.line()) + ")");
+        return rep;
+    }
+    rep.merge(tryLoadConfig(pt, confFile));
+    return rep;
+}
+
+ConfigReport FilterBank::tryLoadConfig(const boost::property_tree::ptree& pt,
+                                       const std::string& confFile)
+{
+    ConfigReport rep;
+    boost::optional<const boost::property_tree::ptree&> root =
+        pt.get_child_optional("toffy");
+    if (!root) {
+        // The legacy path logs this as a warning whose own text calls it an error,
+        // and returns -1. Here it is an error with a sentence saying what to do.
+        rep.error(
+            confFile.empty() ? "<toffy>" : confFile,
+            "no `<toffy>` root node, so nothing was loaded; add `<toffy>` "
+            "as the document root");
+        return rep;
+    }
+    // The value filterbank.cpp:238 used to discard is merged into the report.
+    rep.merge(tryLoadGlobals(*root));
+    loadConfigItems(confFile, root->begin(), root->end(), &rep);
+    return rep;
+}
+
+ConfigReport FilterBank::tryLoadGlobals(const boost::property_tree::ptree& pt)
+{
+    ConfigReport rep;
+    const int rc = loadGlobals(pt);
+    if (rc < 0) {
+        rep.error("globals", "loading the `<globals>` block failed (code " +
+                                 std::to_string(rc) + ")");
+    }
+    // rc == 0 means there was no <globals> node at all, which is legitimate:
+    // globals are optional, and reporting it would make every config noisy.
+    return rep;
+}
+
+std::vector<const Filter*> FilterBank::filters() const
+{
+    // One pass, no allocation beyond the result. Deliberately not a copy of the
+    // FilterPtr vector: handing out shared_ptr<Filter> would let a caller keep a
+    // filter alive past remove(), which the bank does not expect.
+    std::vector<const Filter*> out;
+    out.reserve(_pipe.size());
+    for (const auto& f : _pipe) out.push_back(f.get());
+    return out;
 }
 
 const Filter* FilterBank::getFilter(const std::string& name) const
@@ -280,7 +433,8 @@ const Filter* FilterBank::getFilter(const std::string& name) const
     for (std::vector<FilterPtr>::const_iterator it = _pipe.begin();
          it != _pipe.end(); ++it) {
         if ((*it)->id() == name) return it->get();
-        if ((*it)->type() == "filterBank" || (*it)->type() == "parallelFilter") {
+        if ((*it)->type() == "filterBank" ||
+            (*it)->type() == "parallelFilter") {
             // Recurse, as countFiltersByType() and getFiltersByType() do. The old
             // implementation "found" nested filters only by accident, because the
             // global registry ignores bank structure; recursing keeps the useful
@@ -293,10 +447,7 @@ const Filter* FilterBank::getFilter(const std::string& name) const
     return nullptr;
 }
 
-const Filter* FilterBank::getFilter(int i) const
-{
-    return _pipe.at(i).get();
-}
+const Filter* FilterBank::getFilter(int i) const { return _pipe.at(i).get(); }
 
 Filter* FilterBank::getFilter(const std::string& name)
 {
@@ -335,7 +486,8 @@ int FilterBank::countFiltersByType(const std::string& type)
         //toffy::log::debug() << (*it)->id();
         if ((*it)->type() == "filterBank" ||
             (*it)->type() == "parallelFilter") {
-            cnt += static_cast<FilterBank*>(it->get())->countFiltersByType(type);
+            cnt +=
+                static_cast<FilterBank*>(it->get())->countFiltersByType(type);
         }
         if ((*it)->type() == type) cnt++;
     }
@@ -354,8 +506,7 @@ int FilterBank::remove(const std::string& name)
 {
     const std::optional<int> pos = findPos(name);
     if (!pos) {
-        toffy::log::warning()
-            << id() << "::remove: no filter named " << name;
+        toffy::log::warning() << id() << "::remove: no filter named " << name;
         return 0;
     }
     // Erasing the entry is the whole operation now (P2-5). The old version

@@ -47,7 +47,6 @@ void SegmentTracer::addPoint(RasterPoint* rp)
 {
     // register new point:
     if (debugging) {
-        cout << "SegTracer : add " << *rp << endl;
     }
     points.push_back(rp);
     pointList[rp->x].push_back(rp);

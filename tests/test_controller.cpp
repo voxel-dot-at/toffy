@@ -226,3 +226,65 @@ TEST(ControllerRun, ErrorStateDoesNotKeepTheRunLoopSpinning)
     EXPECT_TRUE(Controller::isRunning(Controller::START_BW));
     EXPECT_TRUE(Controller::isRunning(Controller::BACKWARD));
 }
+
+TEST(ControllerStateNames, ErrorStateHasAnHonestName)
+{
+    // P2-13. `CERROR` was the name; the plan asks for `ERROR`. The value and the
+    // behaviour are not what this is about, so both stay exactly as they are and
+    // the old name survives as an alias of the same value for one release.
+    EXPECT_EQ(Controller::CERROR, Controller::ERROR)
+        << "CERROR has to stay a usable alias of ERROR for one release";
+    EXPECT_EQ(0xff, static_cast<int>(Controller::ERROR));
+    EXPECT_FALSE(Controller::isRunning(Controller::ERROR))
+        << "an error state must not keep the run loop spinning, whatever it is called";
+}
+
+TEST(ControllerStateNames, CanonicalValuesAreFrozen)
+{
+    // The numbers are as published. Nothing in toffy persists them, but a consumer
+    // compiled against an older header hands the same integers back through
+    // getState(), and a silent relabelling there is undetectable from the outside.
+    // Same rule the new SlotDataType enumerators follow: extend at the end, never
+    // renumber. Pinning them here turns "do not renumber" from a comment into a
+    // test that fails when somebody does.
+    EXPECT_EQ(0, static_cast<int>(Controller::IDLE));
+    EXPECT_EQ(2, static_cast<int>(Controller::FORWARD));
+    EXPECT_EQ(5, static_cast<int>(Controller::BACKWARD));
+    EXPECT_EQ(0xff, static_cast<int>(Controller::ERROR));
+}
+
+TEST(ControllerStateNames, UnreachableStatesAreAliasesOfWhatTheyName)
+{
+    // P2-13b. START_FW / STEP_FW / START_BW have been unreachable since P2-6 --
+    // nothing in toffy or either consumer assigns or passes them -- but they stayed
+    // reachable through the public run(state, singleStep). While each held its own
+    // ordinal that was a trap rather than a no-op: isRunning(START_BW) was true, so
+    // the run loop ran, while run()'s and the loop's `_state == BACKWARD` tests were
+    // false, so the "backward" frame flag was never set and the caller got forward
+    // motion with the loop believing it was mid-backward-run. Aliasing removes the
+    // lie: each name now *is* the state it claims, and there is one backward value.
+    EXPECT_EQ(Controller::FORWARD, Controller::START_FW);
+    EXPECT_EQ(Controller::FORWARD, Controller::STEP_FW);
+    EXPECT_EQ(Controller::BACKWARD, Controller::START_BW);
+
+    // Only the aliases move; the canonical published numbers do not.
+    EXPECT_EQ(0, static_cast<int>(Controller::IDLE));
+    EXPECT_EQ(2, static_cast<int>(Controller::FORWARD));
+    EXPECT_EQ(5, static_cast<int>(Controller::BACKWARD));
+    EXPECT_EQ(0xff, static_cast<int>(Controller::ERROR));
+
+    // What the run loop accepts is unchanged, and what it rejects is unchanged.
+    EXPECT_TRUE(Controller::isRunning(Controller::START_FW));
+    EXPECT_TRUE(Controller::isRunning(Controller::STEP_FW));
+    EXPECT_TRUE(Controller::isRunning(Controller::START_BW));
+    EXPECT_TRUE(Controller::isRunning(Controller::FORWARD));
+    EXPECT_TRUE(Controller::isRunning(Controller::BACKWARD));
+    EXPECT_FALSE(Controller::isRunning(Controller::IDLE));
+    EXPECT_FALSE(Controller::isRunning(Controller::ERROR));
+
+    // The failure mode for a caller compiled against the older header, which would
+    // hand back the old START_BW ordinal (4). It must not start a run -- "nothing
+    // happened" is visible; "ran the wrong way" is what the aliases are removing.
+    EXPECT_FALSE(Controller::isRunning(static_cast<Controller::state>(4)))
+        << "the retired ordinal has to fail loudly by not running, not silently run";
+}

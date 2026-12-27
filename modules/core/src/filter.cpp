@@ -75,7 +75,7 @@ void Filter::setLogLevel(const std::string& level)
 }
 
 toffy::log::record Filter::filterRecord(toffy::log::level lvl,
-                                       const char* func) const
+                                        const char* func) const
 {
     // One channel per filter *type*, not per instance: a pipeline can hold
     // hundreds of instances of one class and they all want the same knob, while
@@ -120,6 +120,35 @@ int Filter::loadConfig(const boost::property_tree::ptree& pt)
     return 1;
 }
 
+ConfigReport Filter::tryLoadConfig(const boost::property_tree::ptree& pt)
+{
+    // Call the legacy virtual, so every override -- including ones compiled against
+    // an older header -- still runs. The conversion is stated on the declaration:
+    // >0 success, <0 error, 0 warning (see cond_empty).
+    ConfigReport rep;
+    const int rc = loadConfig(pt);
+    if (rc > 0) return rep;
+
+    std::string where = id();
+    if (where.empty()) where = type();
+
+    if (rc < 0) {
+        rep.error(where,
+                  "loadConfig() returned " + std::to_string(rc) +
+                      "; the filter is configured only as far as that "
+                      "point (the base class uses -1 for a type mismatch "
+                      "between the node name and the filter's own type)");
+    } else {
+        rep.warning(
+            where,
+            "loadConfig() returned 0. The legacy int has no agreed "
+            "meaning (A23): 0 is what Cond returns for a valid empty "
+            "configuration and what other filters return for a rejected "
+            "one, so this is reported rather than interpreted.");
+    }
+    return rep;
+}
+
 int Filter::loadFileConfig(const std::string& configFile)
 {
     toffy::log::debug() << __FUNCTION__ << _id;
@@ -149,15 +178,14 @@ boost::property_tree::ptree Filter::getConfig() const
     return pt;
 }
 
-void Filter::updateConfig(const boost::property_tree::ptree& pt)
+int Filter::updateConfig(const boost::property_tree::ptree& pt)
 {
     // Precedence preserved deliberately: the original applied `loglvl` first and
     // then `options.loglvl` with the previous result as its default, so when both
     // are present `options.loglvl` wins. Collapsing the two into one nested get()
     // inverts that -- keep them sequential.
-    const int lvl =
-        pt.get<int>("options.loglvl",
-                    pt.get<int>("loglvl", static_cast<int>(_logLevel)));
+    const int lvl = pt.get<int>(
+        "options.loglvl", pt.get<int>("loglvl", static_cast<int>(_logLevel)));
     // Config values are untrusted: <loglvl>99</loglvl> used to be cast straight
     // into the severity enum, producing a value outside trace..fatal. Clamp it.
     // `off` is deliberately not reachable from config -- it is an application
@@ -167,7 +195,8 @@ void Filter::updateConfig(const boost::property_tree::ptree& pt)
                  static_cast<int>(toffy::log::level::fatal)));
     pt_optional_get_default(pt, "name", _name, _name);
     toffy::log::debug() << id() << "::" << __FUNCTION__ << " name set to "
-                            << _name;
+                        << _name;
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 void Filter::setState(filterState state)

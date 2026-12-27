@@ -18,7 +18,6 @@
 #include "toffy/frame.hpp"
 #include "toffy/logging.hpp"
 
-
 using namespace toffy;
 
 Frame::Frame() : data(), meta(), desc() {}
@@ -50,8 +49,7 @@ boost::any Frame::getData(const std::string& key) const
                 << "Frame::getData(): Could not find key " << key;
         }
     } else {
-        toffy::log::info()
-            << "Frame::getData(): Could not find key " << key;
+        toffy::log::info() << "Frame::getData(): Could not find key " << key;
     }
     return out;
 }
@@ -89,7 +87,6 @@ void Frame::clearData()
     meta.clear();
     desc.clear();
 }
-
 
 void Frame::info(std::vector<SlotInfo>& fields) const
 {

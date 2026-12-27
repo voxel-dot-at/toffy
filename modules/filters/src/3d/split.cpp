@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <string>
+#include <toffy/logging.hpp>
 #include <iostream>
 #include <fstream>
 #include <limits.h>
@@ -46,7 +47,7 @@ size_t bbox_filter(typename pcl::PointCloud<P>::Ptr in,
 		   std::string axis, double min, double max)
 {
 	typename pcl::PassThrough<P> pass;
-	cout << "filtering " << axis << "  " << min << " - " << max << endl;
+    toffy::log::debug() << "filtering " << axis << "  " << min << " - " << max << endl;
 	pass.setInputCloud (in);
 	pass.setFilterFieldName (axis);
 	pass.setFilterLimits (min, max);
@@ -94,7 +95,6 @@ int Split::loadConfig(const boost::property_tree::ptree& pt)
 	this->name(*name);
     }
 
-    cout << "HAHA!!!" << id() << " " << pt.begin()->first << endl;
     updateConfig(pt.begin()->second );
     return 1;
 }
@@ -116,11 +116,10 @@ boost::property_tree::ptree Split::getConfig() const
     return pt;
 }
 
-void Split::updateConfig(const boost::property_tree::ptree &pt) 
+int Split::updateConfig(const boost::property_tree::ptree &pt) 
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
     
-
 
     _in_cloud = pt.get("inputs.cloud", _in_cloud);
 
@@ -135,4 +134,5 @@ void Split::updateConfig(const boost::property_tree::ptree &pt)
     _min = pt.get("options.min", _min);
     _max = pt.get("options.max", _max);
 
+    return 1;  // applied (A23: updateConfig reports a result)
 }

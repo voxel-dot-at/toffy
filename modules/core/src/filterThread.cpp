@@ -18,7 +18,6 @@
 
 #include <system_error>
 
-
 #include "toffy/frame.hpp"
 
 using namespace toffy;
@@ -50,8 +49,7 @@ void FilterThread::init(int numFrames)
 {
     toffy::log::debug() << __FUNCTION__;
     lock_guard<mutex> lock(qMtx);
-    for (int i = 0; i < numFrames; i++)
-    {
+    for (int i = 0; i < numFrames; i++) {
         Frame* f = new Frame();
         inQ.push_back(f);
     }
@@ -59,8 +57,7 @@ void FilterThread::init(int numFrames)
 
 void FilterThread::start()
 {
-    if (keepRunning)
-    {
+    if (keepRunning) {
         // Nothing to start. The old body assigned to theThread regardless, which
         // at BOOST_THREAD_VERSION 2 *detached* the running worker: a second loop
         // with no owner, both of them pulling from the same input queue, and the
@@ -74,17 +71,15 @@ void FilterThread::start()
     if (theThread.joinable()) theThread.join();
     toffy::log::debug() << __FUNCTION__;
     keepRunning = true;
-    try
-    {
+    try {
         theThread = std::thread(&FilterThread::loop, this);
-    }
-    catch (const std::system_error& e)
-    {
+    } catch (const std::system_error& e) {
         // std::thread reports a failed launch by throwing; the old
         // `if (!theThread.joinable())` check could never fire, because
         // boost::thread either started or threw as well.
         keepRunning = false;
-        toffy::log::error() << "FT could not start the lane thread: " << e.what();
+        toffy::log::error()
+            << "FT could not start the lane thread: " << e.what();
     }
 }
 
@@ -116,8 +111,7 @@ Frame* FilterThread::dequeue()
     // using a mutex it had built on the spot -- a lock no other thread ever
     // held, so the notify could (and did) arrive before the wait.
     outCond.wait(lock, [this] { return !outQ.empty() || !keepRunning; });
-    if (outQ.empty())
-    {
+    if (outQ.empty()) {
         // Only a stop() can get us here. Returning null is the caller's cue;
         // the old code fell through to outQ.front() on an empty list, which is
         // undefined behaviour on the first thing it did with the result.
@@ -132,8 +126,7 @@ Frame* FilterThread::dequeue()
 
 void FilterThread::enqueue(Frame* fr)
 {
-    if (!fr)
-    {
+    if (!fr) {
         // A null here means the caller is returning a frame it never got, i.e.
         // it carried on after dequeue() reported a stopped lane. Queuing it would
         // put a null in front of the worker, which dereferences it.
@@ -151,15 +144,12 @@ void FilterThread::enqueue(Frame* fr)
 void FilterThread::loop()
 {
     toffy::log::info() << "FT thread started " << this_thread::get_id();
-    while (true)
-    {
+    while (true) {
         Frame* in = nullptr;
         {
             unique_lock<mutex> lock(qMtx);
-            inCond.wait(lock,
-                        [this] { return !inQ.empty() || !keepRunning; });
-            if (!keepRunning)
-            {
+            inCond.wait(lock, [this] { return !inQ.empty() || !keepRunning; });
+            if (!keepRunning) {
                 // stop() wins, as it always did: frames still queued are left
                 // for ~FilterThread to free rather than being processed by a
                 // lane that has been told to stop.

@@ -25,6 +25,7 @@
 
 #include <boost/property_tree/ptree.hpp>
 
+#include <toffy/config_report.hpp>
 #include <toffy/frame.hpp>
 #include <toffy/logging.hpp>
 
@@ -135,7 +136,8 @@ class Filter
     // Non-owning observer of the containing bank, and deliberately not a
     // FilterPtr: the bank owns the child, so a shared pointer back would be a
     // cycle and every pipeline would leak.
-    Filter* _bank = nullptr;  ///< reference to the filter bank whre the filter resides
+    Filter* _bank =
+        nullptr;  ///< reference to the filter bank whre the filter resides
     // static std::size_t _filter_counter;
 
     // Per-filter log level, as *data only* (P2-8). It is the single source of
@@ -193,7 +195,8 @@ class Filter
      * caller happened to invoke setLoggingLvl(), which is how a filter
      * configured with `<loglvl>debug</loglvl>` ended up with `dbg == false`.
      */
-    bool debugEnabled() const {
+    bool debugEnabled() const
+    {
         return static_cast<int>(_logLevel) <=
                static_cast<int>(toffy::log::level::debug);
     }
@@ -280,15 +283,13 @@ class Filter
      *  unchanged. This can be deleted at the next major, when the layout is
      *  allowed to move anyway.
      */
-    virtual bool reservedConstFilterSlot_(const Frame& /*in*/, Frame& /*out*/) const
+    virtual bool reservedConstFilterSlot_(const Frame& /*in*/,
+                                          Frame& /*out*/) const
     {
         return false;
     }
 
-    virtual bool filter(const Frame& /*in*/, Frame& /*out*/)
-    {
-        return false;
-    }
+    virtual bool filter(const Frame& /*in*/, Frame& /*out*/) { return false; }
 
     /**
      * @brief id
@@ -299,7 +300,7 @@ class Filter
     /**
      * @brief loadConfig
      * @param pt ptree
-     * @return Positive on success, negative or 0 if failled
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      *
      * Loads the configuration for the first time. It checks if the \<globals>
      * node is present and update the configuration from them. Then calls
@@ -312,6 +313,23 @@ class Filter
      * a special filter like the FilterBank.
      *
      */
+    /// Read configuration and report whether it was applied.
+    ///
+    /// THE RESULT INTEGER (A23, DECIDED 2026-12-27) -- the same three values mean the
+    /// same thing here and in `updateConfig()`, and this is the only place they are
+    /// written down:
+    ///   - `> 0` applied successfully.
+    ///   - `0`   nothing applied -- **not** an error. `Cond` returns it when a
+    ///           `<cond/>` declares no dependent filters, which has always been valid
+    ///           (the `cond_empty` case), and that single filter is why `0` could not
+    ///           be defined as "failure" and why the old `FilterBank` loop, which
+    ///           counted `0` as an error, could abort a pipeline that had always
+    ///           loaded.
+    ///   - `< 0` failed to apply. Reason goes to the log and `errMsg()` here, and into
+    ///           a `ConfigReport` on the `tryLoadConfig()` path.
+    ///
+    /// Anything not covered by those three is a bug in the filter, not a fourth
+    /// meaning. Filters that need to say WHY failed should override `tryLoadConfig()`.
     virtual int loadConfig(const boost::property_tree::ptree& pt);
 
     /**
@@ -337,7 +355,16 @@ class Filter
      * It just update the config values.
      *
      */
-    virtual void updateConfig(const boost::property_tree::ptree& pt);
+    /// Apply configuration at runtime and report what happened. A23 convention,
+    /// shared with loadConfig(): `> 0` applied, `0` deliberately nothing applied
+    /// (not an error), `< 0` failed to apply. It used to be `void`, which is why
+    /// `Controller`'s runtime-reload path could report an unknown filter name but
+    /// nothing about a filter that refused or ignored the values it was given.
+    ///
+    /// A return-type change on a virtual is invisible to the linker (a return type
+    /// is not in the mangled name), so this is gated by `TOFFY_PLUGIN_ABI_VERSION`
+    /// rather than by a link error: see `toffy/common/plugin_abi.hpp`.
+    virtual int updateConfig(const boost::property_tree::ptree& pt);
 
     /**
      * @brief Look for global nodes that contain information for the filter
@@ -387,7 +414,7 @@ class Filter
     /**
      * @brief loadFileConfig
      * @param configFile
-     * @return Positive on success, negative or 0 if failled
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      *
      * Load the XML file into the property tree. If reading fails
      * (cannot open file, parse error), an exception is thrown.
@@ -473,12 +500,70 @@ class Filter
      * spelling it out. Use the macro, not this.
      */
     toffy::log::record filterRecord(toffy::log::level lvl,
-                                   const char* func) const;
+                                    const char* func) const;
 
     /**
      * @brief set the filter state and notify listeners on a change.
      */
     virtual void setState(filterState state);
+
+    /**
+     * @brief Load configuration and say *why* if it did not work.
+     * @param pt the configuration node for this filter
+     * @return a report of everything that went wrong or was ambiguous
+     *
+     * This exists because `loadConfig()` returns an `int` whose meaning differs by
+     * filter (A23): `-1`/`1` in `cond`, `0`/`1` where `0` is a *failure* in
+     * `csv_source`, `0`/`1` where `0` is a *valid empty config* in `cond_empty`, and
+     * a throw in `filterbank`. A user asked "why did my pipeline not load?" and the
+     * honest answer was: not obtainable from the API. Nothing here changes those
+     * return values — the legacy entry points behave exactly as before, asserted by
+     * `tests/test_config_report.cpp` — it adds a second door that can answer.
+     *
+     * THE DEFAULT wraps the legacy virtual, so every filter -- third-party included
+     * -- gains a report without any code change, translating the legacy `int`
+     * conservatively: `> 0` succeeded, `< 0` is an error, `0` is a WARNING rather
+     * than an error (`Cond::loadConfig()` returns 0 for a valid empty configuration,
+     * and calling that fatal would abort pipelines that used to load). Where the
+     * legacy code is genuinely ambiguous, the report says so instead of guessing.
+     *
+     * OVERRIDE THIS to give a real reason instead of a code. That is what making it
+     * virtual buys: `loadConfig()` has no channel for a message, so a filter that
+     * rejected `%s%s` could only say "0", while it actually knew "the pattern needs
+     * an integer conversion, %d or %i". Do it like
+     * `CSVSource::tryLoadConfig()`, which calls through to `Filter::tryLoadConfig(pt)`
+     * for the legacy conversion and then adds the specifics -- calling the base is
+     * what keeps the `0`-is-a-warning rule in one place.
+     *
+     * WHY THIS IS A VIRTUAL, AND WHAT THAT COSTS
+     * ------------------------------------------
+     * It was non-virtual in the first version, because a new vtable slot is the one
+     * ABI change `tests/test_filter_overloads.cpp` cannot see: the test pins the byte
+     * offsets of `filter`, `loadConfig` and `getState`, all of which sit *before*
+     * anything appended at the end, so declaring this mid-class would shift every slot
+     * after it and the test would stay green. `tools/vtable_slots.py` now pins the
+     * count as well, which is what turned up the hazard rather than a fig leaf.
+     *
+     * Appending is still unsafe for an *existing* out-of-tree plug-in: its subclass's
+     * vtable is one entry shorter, so dispatching the new slot reads past the end of
+     * it, and that is invisible to `dlopen` (`RTLD_LAZY`) and to the linker. It is
+     * therefore paid for twice over:
+     *   - this release already changes the size of `Controller`/`Player` (X5 step 1),
+     *     so any prebuilt consumer had to be rebuilt anyway; and
+     *   - `plugins.cpp` now refuses any library that does not export
+     *     `toffy_plugin_abi_version` (`toffy/common/plugin_abi.hpp`), so an old plug-in
+     *     fails loudly at load with a message naming it, instead of corrupting memory
+     *     at its first virtual dispatch. Its filters are not registered; the process
+     *     keeps running.
+     * Declaration order matters here, so this is deliberately the LAST virtual in the
+     * class and `reservedConstFilterSlot_` keeps its slot.
+     *
+     * Public, unlike the members it follows: it is an entry point, and the section
+     * break below is what keeps it that way without re-opening the protected block.
+     */
+   public:
+    virtual toffy::ConfigReport tryLoadConfig(
+        const boost::property_tree::ptree& pt);
 
     /*! @} End Group State_handling*/
 };

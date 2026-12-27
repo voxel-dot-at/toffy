@@ -269,3 +269,53 @@ TEST(LoggingPolicy, SetGlobalLogLevelDoesAffectOutput)
 
     Filter::setGlobalLogLevel(level::info);
 }
+
+// P2-20. `std::endl` compiles inside a record — record carries an exact-signature
+// `operator<<(std::ostream&(*)(std::ostream&))` precisely so it does — and some 450 call sites
+// kept their trailing `endl` when the Boost.Log macros became `toffy::log::…`. The destructor
+// emitted `buf_->str()` verbatim and the layout appends its own line terminator, so every such
+// record wrote a blank line after itself. A record's text is the message; trailing newlines are
+// never part of the message.
+TEST(LoggingPolicy, TrailingEndlIsNotPartOfTheMessage)
+{
+    Capture capture;
+    Filter::setGlobalLogLevel(level::debug);
+
+    toffy::log::debug() << "P220_ONE" << std::endl;
+    toffy::log::debug() << "P220_TWO";
+
+    // The Capture appender terminates each record it is handed, so a record that already ended
+    // in a newline shows up as an empty line of its own here.
+    EXPECT_EQ(capture.text(), "P220_ONE\nP220_TWO\n");
+
+    Filter::setGlobalLogLevel(level::info);
+}
+
+// A record whose entire content is `std::endl` is not an empty message on a line of its own — it
+// is no message. This also pins the order: trim first, then test for empty.
+TEST(LoggingPolicy, ARecordThatIsOnlyAnEndlEmitsNothing)
+{
+    Capture capture;
+    Filter::setGlobalLogLevel(level::debug);
+
+    toffy::log::debug() << std::endl;
+
+    EXPECT_EQ(capture.text(), "");
+
+    Filter::setGlobalLogLevel(level::info);
+}
+
+// Only *trailing* newlines go. A multi-line message is a message.
+TEST(LoggingPolicy, NewlinesInsideAMessageSurvive)
+{
+    Capture capture;
+    Filter::setGlobalLogLevel(level::debug);
+
+    toffy::log::debug() << "P220_A"
+                        << "\n"
+                        << "P220_B";
+
+    EXPECT_EQ(capture.text(), "P220_A\nP220_B\n");
+
+    Filter::setGlobalLogLevel(level::info);
+}

@@ -184,8 +184,13 @@ TEST(CsvSourcePattern, FormatStringThatIsNotAnIntConversionIsRejected)
     // crash or an arbitrary memory read, not a wrong file name.
     boost::property_tree::ptree pt = config(false);
     pt.put("options.depthPattern", std::string("%s%s"));
-    EXPECT_EQ(0, src.loadConfig(pt)) << "a two-conversion, wrong-type pattern "
-                                        "must be reported at config time";
+    // A23: -1, not 0. The convention is `>0` applied, `0` deliberately nothing
+    // applied (Cond's empty <cond/>), `<0` failed. This case is a failure, so it was
+    // the one filter whose old `0` meant something the convention reserves for a
+    // legitimate outcome. The pattern is still rejected exactly as before -- only the
+    // code it travels under changed.
+    EXPECT_EQ(-1, src.loadConfig(pt)) << "a two-conversion, wrong-type pattern "
+                                         "must be reported at config time";
 }
 
 TEST(CsvSourcePattern, RejectedPatternIsNotUsed)

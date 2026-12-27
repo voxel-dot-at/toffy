@@ -67,7 +67,7 @@ int OffsetCorr::loadConfig(const boost::property_tree::ptree& pt) {
 }
 */
 
-void OffsetCorr::updateConfig(const boost::property_tree::ptree& pt)
+int OffsetCorr::updateConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -87,6 +87,7 @@ void OffsetCorr::updateConfig(const boost::property_tree::ptree& pt)
     offsets[4] = pt.get<float>("options.ofs_4", offsets[4]);
     offsets[5] = pt.get<float>("options.ofs_5", offsets[5]);
     offsets[6] = pt.get<float>("options.ofs_6", offsets[6]);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree OffsetCorr::getConfig() const

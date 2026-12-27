@@ -26,7 +26,6 @@ class ThickTracer8 : public SegmentTracer
     ThickTracer8();
     virtual ~ThickTracer8();
 
-    //virtual void configure(const rapidjson::Value& configObject);
 
     virtual void trace(const cv::Mat& mat);
 

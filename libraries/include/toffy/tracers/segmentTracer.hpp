@@ -40,7 +40,6 @@ public:
     cv::Mat* skeleton;
     cv::Mat* thickness;
 
-    //virtual void configure(const rapidjson::Value& configObject) = 0;
 
     virtual void reset();
 

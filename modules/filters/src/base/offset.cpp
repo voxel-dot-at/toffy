@@ -59,7 +59,7 @@ pt.get_child(this->type());
 }
 */
 
-void OffSet::updateConfig(const boost::property_tree::ptree &pt) {
+int OffSet::updateConfig(const boost::property_tree::ptree &pt) {
   toffy::log::debug() << __FUNCTION__ << " " << id();
 
   using namespace boost::property_tree;
@@ -85,6 +85,7 @@ void OffSet::updateConfig(const boost::property_tree::ptree &pt) {
   } catch (const std::exception &ex) {
     toffy::log::debug() << "no roi found. Using full image.";
   }
+  return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool OffSet::filter(const Frame &in, Frame &out) {

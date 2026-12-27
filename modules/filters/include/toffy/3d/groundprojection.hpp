@@ -36,7 +36,7 @@ class GroundProjection : public Filter
     virtual ~GroundProjection() {}
 
     virtual boost::property_tree::ptree getConfig() const;
-    void updateConfig(const boost::property_tree::ptree& pt);
+    int updateConfig(const boost::property_tree::ptree& pt);
 
     virtual bool filter(const Frame& in, Frame& out);
 

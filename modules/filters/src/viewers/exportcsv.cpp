@@ -46,7 +46,7 @@ int ExportCSV::loadConfig(const boost::property_tree::ptree &pt) {
   return true;
 }
 
-void ExportCSV::updateConfig(const boost::property_tree::ptree &pt) {
+int ExportCSV::updateConfig(const boost::property_tree::ptree &pt) {
   toffy::log::debug() << __FUNCTION__ << " " << id();
 
   using namespace boost::property_tree;
@@ -77,6 +77,7 @@ void ExportCSV::updateConfig(const boost::property_tree::ptree &pt) {
   toffy::log::debug() << __FUNCTION__ << " fp " << _filePattern;
   toffy::log::debug() << __FUNCTION__ << " fc " << _fc;
 
+  return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ExportCSV::getConfig() const {

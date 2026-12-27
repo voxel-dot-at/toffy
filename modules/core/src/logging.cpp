@@ -58,20 +58,29 @@ namespace log {
 
 namespace {
 
-log4cplus::LogLevel toBackend(level lvl) {
+log4cplus::LogLevel toBackend(level lvl)
+{
     switch (lvl) {
-        case level::trace: return log4cplus::TRACE_LOG_LEVEL;
-        case level::debug: return log4cplus::DEBUG_LOG_LEVEL;
-        case level::info: return log4cplus::INFO_LOG_LEVEL;
-        case level::warning: return log4cplus::WARN_LOG_LEVEL;
-        case level::error: return log4cplus::ERROR_LOG_LEVEL;
-        case level::fatal: return log4cplus::FATAL_LOG_LEVEL;
-        case level::off: return log4cplus::OFF_LOG_LEVEL;
+        case level::trace:
+            return log4cplus::TRACE_LOG_LEVEL;
+        case level::debug:
+            return log4cplus::DEBUG_LOG_LEVEL;
+        case level::info:
+            return log4cplus::INFO_LOG_LEVEL;
+        case level::warning:
+            return log4cplus::WARN_LOG_LEVEL;
+        case level::error:
+            return log4cplus::ERROR_LOG_LEVEL;
+        case level::fatal:
+            return log4cplus::FATAL_LOG_LEVEL;
+        case level::off:
+            return log4cplus::OFF_LOG_LEVEL;
     }
     return log4cplus::INFO_LOG_LEVEL;
 }
 
-level fromBackend(log4cplus::LogLevel ll) {
+level fromBackend(log4cplus::LogLevel ll)
+{
     // `getChainedLogLevel()` resolves inheritance, so it never returns
     // NOT_SET_LOG_LEVEL; the comparisons below are against the resolved value.
     if (ll >= log4cplus::OFF_LOG_LEVEL) return level::off;
@@ -83,7 +92,8 @@ level fromBackend(log4cplus::LogLevel ll) {
     return level::trace;
 }
 
-log4cplus::Logger backend_logger(const std::string& name) {
+log4cplus::Logger backend_logger(const std::string& name)
+{
     if (name.empty()) {
         return log4cplus::Logger::getRoot();
     }
@@ -101,14 +111,16 @@ log4cplus::Logger backend_logger(const std::string& name) {
  * calling into a table that has already run its own destructor. A few hundred
  * bytes of map at exit is the cheaper failure.
  */
-struct handle_table {
+struct handle_table
+{
     std::recursive_mutex m;
     std::map<std::string, logger> handles;
     bool defaultInstalled = false;
     bool configured = false;
 };
 
-handle_table& table() {
+handle_table& table()
+{
     static handle_table* t = new handle_table();
     return *t;
 }
@@ -143,12 +155,14 @@ handle_table& table() {
  * Applied to every appender toffy installs itself. A `propertiesFile` brings its
  * own layouts and is not touched: the file is the way to ask for something else.
  */
-std::unique_ptr<log4cplus::Layout> make_layout() {
+std::unique_ptr<log4cplus::Layout> make_layout()
+{
     return std::unique_ptr<log4cplus::Layout>(new log4cplus::PatternLayout(
         "[%d{%Y-%m-%d %H:%M:%S.%q}] [%t] [%-5p] %m%n"));
 }
 
-void install_default_appender() {
+void install_default_appender()
+{
     handle_table& t = table();
     std::lock_guard<std::recursive_mutex> lock(t.m);
     if (t.defaultInstalled) {
@@ -171,7 +185,8 @@ void install_default_appender() {
 
 logger::logger(std::string name) : name_(std::move(name)) {}
 
-const logger& logger::root() {
+const logger& logger::root()
+{
     handle_table& t = table();
     std::lock_guard<std::recursive_mutex> lock(t.m);
     auto it = t.handles.find(std::string());
@@ -181,7 +196,8 @@ const logger& logger::root() {
     return it->second;
 }
 
-const logger& logger::get(const std::string& name) {
+const logger& logger::get(const std::string& name)
+{
     if (name.empty()) {
         return root();
     }
@@ -196,29 +212,34 @@ const logger& logger::get(const std::string& name) {
 
 const std::string& logger::name() const { return name_; }
 
-level logger::effectiveLevel() const {
+level logger::effectiveLevel() const
+{
     install_default_appender();
     return fromBackend(backend_logger(name_).getChainedLogLevel());
 }
 
-bool logger::enabled(level lvl) const {
+bool logger::enabled(level lvl) const
+{
     install_default_appender();
     return backend_logger(name_).isEnabledFor(toBackend(lvl));
 }
 
-void logger::setLevel(level lvl) const {
+void logger::setLevel(level lvl) const
+{
     install_default_appender();
     // const because a `const logger&` from get() is the only way anyone holds a
     // channel; the level is process configuration, not object state.
     backend_logger(name_).setLogLevel(toBackend(lvl));
 }
 
-void logger::inheritLevel() const {
+void logger::inheritLevel() const
+{
     install_default_appender();
     backend_logger(name_).setLogLevel(log4cplus::NOT_SET_LOG_LEVEL);
 }
 
-void logger::emit(level lvl, const std::string& text) const {
+void logger::emit(level lvl, const std::string& text) const
+{
     if (!enabled(lvl)) {
         return;
     }
@@ -226,12 +247,34 @@ void logger::emit(level lvl, const std::string& text) const {
 }
 
 record::record(const logger& owner, level lvl)
-    : owner_(&owner), lvl_(lvl), on_(owner.enabled(lvl)), buf_() {}
+    : owner_(&owner), lvl_(lvl), on_(owner.enabled(lvl)), buf_()
+{
+}
 
-record::~record() noexcept {
+record::~record() noexcept
+{
     try {
-        if (on_ && buf_ && !buf_->str().empty()) {
-            owner_->emit(lvl_, buf_->str());
+        if (on_ && buf_) {
+            // P2-20. `std::endl` compiles inside a record -- record carries an exact-signature
+            // overload for it -- and the mechanical conversion away from the Boost.Log macros
+            // left a trailing `endl` in place at several hundred call sites. The layout appends
+            // its own line terminator, so a record whose text already ended in a newline wrote a
+            // blank line after itself, and a record that was only `std::endl` wrote two.
+            //
+            // A record's text is the message; newlines at the end of it are formatting, not
+            // content. Trim before the empty test, not after: otherwise an endl-only record
+            // still passes "not empty" and emits an empty message on a line of its own.
+            //
+            // Fixed here rather than at the call sites on purpose. Editing several hundred `<<`
+            // chains to delete one token is churn, it does not catch the next site, and it makes
+            // `endl` a trap that silently depends on nobody ever writing it again.
+            std::string text = buf_->str();
+            const size_t end = text.find_last_not_of("\r\n");
+            if (end == std::string::npos) {
+                return;  // nothing but newlines: not a message
+            }
+            text.erase(end + 1);
+            owner_->emit(lvl_, text);
         }
     } catch (...) {
         // A log line must not be the reason a pipeline died.
@@ -239,12 +282,16 @@ record::~record() noexcept {
 }
 
 record::record(record&& other) noexcept
-    : owner_(other.owner_), lvl_(other.lvl_), on_(other.on_),
-      buf_(std::move(other.buf_)) {
+    : owner_(other.owner_),
+      lvl_(other.lvl_),
+      on_(other.on_),
+      buf_(std::move(other.buf_))
+{
     other.on_ = false;  // the moved-from record emits nothing
 }
 
-level parseLevel(const std::string& text, level fallback) {
+level parseLevel(const std::string& text, level fallback)
+{
     std::string lowered;
     lowered.reserve(text.size());
     for (char c : text) {
@@ -263,20 +310,29 @@ level parseLevel(const std::string& text, level fallback) {
     return fallback;
 }
 
-const char* name(level lvl) {
+const char* name(level lvl)
+{
     switch (lvl) {
-        case level::trace: return "trace";
-        case level::debug: return "debug";
-        case level::info: return "info";
-        case level::warning: return "warning";
-        case level::error: return "error";
-        case level::fatal: return "fatal";
-        case level::off: return "off";
+        case level::trace:
+            return "trace";
+        case level::debug:
+            return "debug";
+        case level::info:
+            return "info";
+        case level::warning:
+            return "warning";
+        case level::error:
+            return "error";
+        case level::fatal:
+            return "fatal";
+        case level::off:
+            return "off";
     }
     return "info";
 }
 
-void init(const config& cfg) {
+void init(const config& cfg)
+{
     handle_table& t = table();
 
     if (!cfg.propertiesFile.empty()) {
@@ -314,8 +370,9 @@ void init(const config& cfg) {
             log4cplus::tstring("toffy.log"), 10 * 1024 * 1024, 5,
             /*immediateFlush=*/true));
     } else {
-        sink = log4cplus::SharedAppenderPtr(new log4cplus::ConsoleAppender(/*logToStdErr=*/true,
-                                                 /*immediateFlush=*/true));
+        sink = log4cplus::SharedAppenderPtr(
+            new log4cplus::ConsoleAppender(/*logToStdErr=*/true,
+                                           /*immediateFlush=*/true));
     }
     sink->setLayout(make_layout());
     log4cplus::Logger::getRoot().removeAllAppenders();
@@ -330,7 +387,8 @@ void init(const config& cfg) {
     root().setLevel(cfg.minLevel);
 }
 
-void initOnce(const config& cfg) {
+void initOnce(const config& cfg)
+{
     handle_table& t = table();
     std::lock_guard<std::recursive_mutex> lock(t.m);
     if (t.configured) {
@@ -339,7 +397,8 @@ void initOnce(const config& cfg) {
     init(cfg);
 }
 
-bool isConfigured() {
+bool isConfigured()
+{
     handle_table& t = table();
     std::lock_guard<std::recursive_mutex> lock(t.m);
     return t.configured;

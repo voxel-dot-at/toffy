@@ -1,4 +1,5 @@
 #include <iostream>
+#include <toffy/logging.hpp>
 
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgproc/imgproc_c.h>
@@ -8,6 +9,23 @@
 #include <opencv2/ml/ml.hpp>
 
 #include "toffy/skeletonizers/depthSkeletonizer.hpp"
+
+namespace {
+
+/// One channel per translation unit, named `toffy.skeletonizers.DepthSkeletonizer`. It inherits from its parent and from
+/// the root, so this layer -- or this file inside the layer -- can be turned up without turning
+/// the process up with it. The pointer is cached because `getLogger()` takes the channel-table
+/// lock, and the function-local static keeps it clear of static-initialisation order. The name
+/// is deliberately not `channel()`: a class in this file with a `channel()` method would shadow
+/// it and the calls would silently bind to the member.
+const toffy::log::logger& log_channel()
+{
+    static const toffy::log::logger* lg = &toffy::log::getLogger("toffy.skeletonizers.DepthSkeletonizer");
+    return *lg;
+}
+
+}  // namespace
+
 
 using namespace std;
 using namespace cv;
@@ -79,13 +97,21 @@ void DepthSkeletonizer::init(){
     memset(N7, 0, sizeof(N7));
 
 
-    cout << "A0 ";
-    while(i < sizeof(cA0)) {
-        A0[cA0[i]] = true;
-	cout << hex << (int)cA0[i] << " ";
-        i++;
+    // One record, not 3 stream statements. The table dump was `"A0 "`, then one `cout` per
+    // value inside the loop, then a bare `cout << endl` -- which is a single logical report
+    // split across a dozen lines of output the moment the level is on. The record opens once,
+    // the loop appends, and `hex`/`dec` are applied inside it: a manipulator left on the old
+    // `cout` was harmless, one left on the record would colour everything after it.
+    {
+        auto rec = log_channel().debug();
+        rec << "A0:";
+        while (i < sizeof(cA0)) {
+            A0[cA0[i]] = true;
+            rec << ' ' << std::hex << (int) cA0[i];
+            i++;
+        }
+        rec << std::dec;
     }
-    cout << endl;
     for (i=0;i<sizeof(n_3);i++) {
         A1[n_3[i]] = true;
         A2[n_3[i]] = true;
@@ -128,45 +154,6 @@ void DepthSkeletonizer::init(){
     };
 
     return;
-
-
-    cout << "A0 ";
-    while(i < sizeof(cA0)) {
-        A0[cA0[i]] = true;
-	cout << hex << (int)cA0[i] << " ";
-        i++;
-    }
-    cout << endl;
-    i =0;
-    while(i < sizeof(cA1)) {
-        A1[cA1[i]] = true;
-        i++;
-    }
-
-    i =0;
-    while(i < sizeof(cA2)) {
-        A2[cA2[i]] = true;
-        i++;
-    }
-
-    i =0;
-    while(cA3[i] != 248) {
-        A3[cA3[i]] = true;
-        i++;
-    }
-
-    i =0;
-    while(i < sizeof(cA4)) {
-        A4[cA4[i]] = true;
-        i++;
-    }
-
-    i =0;
-    while(i < sizeof(cA5)) {
-        A5[cA5[i]] = true;
-        i++;
-    }
-    Debugging = true;
 }
 
 
@@ -210,31 +197,31 @@ void DepthSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel)
 	// Updated 2-phase approach has no artefacts but that leads to segmented graphs
 
 	removeMe=0;
-        cout<<"phase 1" << endl;
+        log_channel().trace() <<"phase 1";
         modified |= phase(skel, removeMe, A1);
 	skel -= removeMe;
 	//imshow("REM 1", removeMe>0);
 	//if (d) { resize(skel,mm,Size(),fac,fac); sc[0]='A'+i; sc[2]='1'; imshow(sc,mm);imwrite(sc+".png", mm>0); }
 
-        cout<<"phase 2" << endl;
+        log_channel().trace() <<"phase 2";
         modified |= phase(skel,removeMe, A2);
 	skel &= ~removeMe;
 	//imshow("REM 2", removeMe>0);
 	//if (d) { resize(skel,mm,Size(),fac,fac); sc[0]='A'+i; sc[2]='2'; imshow(sc,mm);imwrite(sc+".png", mm>0); }
 
-        cout<<"phase 3" << endl;
+        log_channel().trace() <<"phase 3";
         modified |= phase(skel,removeMe,A3);
 	skel &= ~removeMe;
 	//imshow("REM 3", removeMe>0);
 	//if (d) { resize(skel,mm,Size(),fac,fac); sc[0]='A'+i; sc[2]='3'; imshow(sc,mm);imwrite(sc+".png", mm>0); }
 	
-        cout<<"phase 4" << endl;
+        log_channel().trace() <<"phase 4";
         modified |= phase(skel,removeMe,A4);
 	skel &= ~removeMe;
 	//imshow("REM 4", removeMe>0);
 	//if (d) { resize(skel,mm,Size(),fac,fac); sc[0]='A'+i; sc[2]='4'; imshow(sc,mm);imwrite(sc+".png", mm>0); }
 
-	cout<<"phase 5" << endl;
+	log_channel().trace() <<"phase 5";
         modified |= phase(skel,removeMe,A5);
 	skel &= ~removeMe;
 	//imshow("REM 5", removeMe>0);
@@ -247,18 +234,14 @@ void DepthSkeletonizer::skeletonize(const cv::Mat& lines, cv::Mat& skel)
 	//waitKey();
     }while(modified);
     if(Debugging){
-        cout << "DepthSkeletonizer : Prepare for Tracing"<< endl;
+        log_channel().debug() << "DepthSkeletonizer : Prepare for Tracing";
     }
 
     if(Debugging){
-        cout << "DepthSkeletonizer : Skeletonization finished" << endl;
+        log_channel().debug() << "DepthSkeletonizer : Skeletonization finished";
     }
 }
 
-/*void DepthSkeletonizer::configure(const rapidjson::Value &configObject)
-{
-    Debugging = configObject["Debug"].GetBool();
-}*/
 
 Skeletonizer *DepthSkeletonizer::Create()
 {
@@ -379,7 +362,6 @@ bool DepthSkeletonizer::phase(cv::Mat mat, bool *lookup){
 
 
 	    if (j==25 && i==29) {
-		    cout << "neben Eck x=" << dec << j << " y=" << dec << i << " w=" << weight << "  " << lookup[weight] << endl;
 	    }
 	    */
 
@@ -433,7 +415,6 @@ bool DepthSkeletonizer::phase(cv::Mat mat, cv::Mat& removeMe, bool *lookup){
             //If weight in A0 then it's a border
 
 	    if (j==25 && i==29) {
-		    cout << "neben Eck x=" << dec << j << " y=" << dec << i << " w=" << weight << "  " << lookup[weight] << endl;
 	    }
 
 

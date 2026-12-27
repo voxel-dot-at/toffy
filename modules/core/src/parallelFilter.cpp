@@ -44,8 +44,7 @@ int ParallelFilter::handleConfigItem(
 {
     // The `cout << "PF::handle "` that followed this logged the same two values
     // as the line above, so it is deleted rather than converted.
-    toffy::log::debug()
-        << __FUNCTION__ << ":: " << type() << " " << it->first;
+    toffy::log::debug() << __FUNCTION__ << ":: " << type() << " " << it->first;
 
     if (it->first == "parallelFilter") {
         // recurse
@@ -114,9 +113,8 @@ int ParallelFilter::handleConfigItem(
 
         FilterPtr f = instantiateFilter(child);
         if (!f) {
-            toffy::log::error()
-                << name() << "::" << __FUNCTION__
-                << " could not create the barrier filter";
+            toffy::log::error() << name() << "::" << __FUNCTION__
+                                << " could not create the barrier filter";
             return 0;
         }
 
@@ -151,9 +149,8 @@ bool ParallelFilter::filter(const Frame& /*in*/, Frame& out)
             // the barrier -- or back to the lane, which would put it in front of
             // its worker -- is worse than reporting that this pass produced
             // nothing. Give back the frames already taken, and leave.
-            toffy::log::info() << name() << "::" << __FUNCTION__
-                                    << " lane " << i
-                                    << " is stopped; no frame this pass";
+            toffy::log::info() << name() << "::" << __FUNCTION__ << " lane "
+                               << i << " is stopped; no frame this pass";
             for (size_t j = 0; j < i; j++) lanes[j]->enqueue(res[j]);
             return false;
         }

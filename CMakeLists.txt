@@ -7,6 +7,12 @@ project( toffy )
 SET(CMAKE_COLOR_MAKEFILE ON)
 SET(CMAKE_VERBOSE_MAKEFILE OFF)
 
+# The floor compiler is gcc 7.5.0 (Ubuntu 18.04, aarch64) -- the toolchain on the deployed
+# camera machine, which also carries the proprietary BTA SDK and is not ours to move. So this
+# declares C++17 as implemented by gcc 7.5, not C++17 as implemented by gcc 13: `std::filesystem`
+# is absent there, and `[[deprecated]]` on an enumerator is a parse error on both compilers in
+# c++98/11/14/17 (measured). Requirements, the dependency minimums and the probe that re-measures
+# all of it live in REQUIREMENTS.md.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -135,11 +141,11 @@ MESSAGE(STATUS "CMAKE_INSTALL_PREFIX: " ${CMAKE_INSTALL_PREFIX})
 set(INSTALL_LIB_DIR lib/ CACHE PATH "Installation directory for libraries")
 set(INSTALL_BIN_DIR bin/ CACHE PATH "Installation directory for executables")
 set(INSTALL_INCLUDE_DIR include/${PROJECT_NAME} CACHE PATH "Installation directory for header files")
-if(WIN32 AND NOT CYGWIN)
-  set(DEF_INSTALL_CMAKE_DIR cmake)
-else()
-  set(DEF_INSTALL_CMAKE_DIR lib/cmake/${PROJECT_NAME})
-endif()
+# POSIX layout, unconditionally. The `if(WIN32 AND NOT CYGWIN)` arm that used to choose
+# between this and a top-level `cmake/` directory is deleted (P3-13): the platform policy
+# near the top of this file refuses a Windows configure, so the branch could never be taken
+# — and a branch that can never be taken is not support, it is a reader's trap.
+set(DEF_INSTALL_CMAKE_DIR lib/cmake/${PROJECT_NAME})
 set(INSTALL_CMAKE_DIR ${DEF_INSTALL_CMAKE_DIR} CACHE PATH "Installation directory for CMake files")
 
 
@@ -170,10 +176,8 @@ endif()
 MESSAGE(STATUS "Build type: " ${CMAKE_BUILD_TYPE})
 set(CMAKE_DEBUG_POSTFIX -d)
 
-if (${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-    set(PLAT_WINDOWS "yes")
-    add_definitions(-DPLAT_WINDOWS)
-endif()
+# (PLAT_WINDOWS and its -DPLAT_WINDOWS removed, P3-13: unreachable behind the platform
+# policy. The one consumer, apps/tst_pb.cpp, is handled in the same commit.)
 if (${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     set(PLAT_LINUX "yes")
     add_definitions(-DPLAT_LINUX)
@@ -195,11 +199,11 @@ MESSAGE(STATUS "CMAKE_INSTALL_PREFIX: " ${CMAKE_INSTALL_PREFIX})
 set(INSTALL_LIB_DIR lib/ CACHE PATH "Installation directory for libraries")
 set(INSTALL_BIN_DIR bin/ CACHE PATH "Installation directory for executables")
 set(INSTALL_INCLUDE_DIR include/${PROJECT_NAME} CACHE PATH "Installation directory for header files")
-if(WIN32 AND NOT CYGWIN)
-  set(DEF_INSTALL_CMAKE_DIR cmake)
-else()
-  set(DEF_INSTALL_CMAKE_DIR lib/cmake/${PROJECT_NAME})
-endif()
+# POSIX layout, unconditionally. The `if(WIN32 AND NOT CYGWIN)` arm that used to choose
+# between this and a top-level `cmake/` directory is deleted (P3-13): the platform policy
+# near the top of this file refuses a Windows configure, so the branch could never be taken
+# — and a branch that can never be taken is not support, it is a reader's trap.
+set(DEF_INSTALL_CMAKE_DIR lib/cmake/${PROJECT_NAME})
 set(INSTALL_CMAKE_DIR ${DEF_INSTALL_CMAKE_DIR} CACHE PATH "Installation directory for CMake files")
 
 
@@ -223,67 +227,36 @@ include_directories(
 ################################################################################
 # Build config windows - unix - arm
 ################################################################################
-message (STATUS "MSVC: " ${MSVC})
-if(MSVC)
-    #Generated ProductVersionFiles --> https://github.com/halex2005/CMakeHelpers
-    #VersionInfo.h & VersionResource.h
-    include(generate_product_version)
-    generate_product_version(
-       ProductVersionFiles
-       NAME ${PROJECT_NAME}
-       ICON ${PATH_TO_APPLICATION_ICON}
-       VERSION_MAJOR ${PROJECT_VERSION_MAJOR}
-       VERSION_MINOR ${PROJECT_VERSION_MINOR}
-       VERSION_PATCH ${PROJECT_VERSION_PATCH}
-       VERSION_REVISION ${BUILD_REVISION}
-       COMPANY_NAME VoXel Interaction Design
-       FILE_DESCRIPTION ${toffy_DESCRIPTION}
-    )
-
-    # The MSVC preprocessor definition is gone, and so is the _WIN32_WINNT one next to it
-    # (P2-2). Nothing in the tree reads MSVC any more, and this list was only ever handed
-    # to apps/, which is how the application and the library came to disagree about the
-    # platform. Everything else in this if(MSVC) block is unreachable: the platform policy
-    # near the top of this file refuses a Windows configure. Deleting that scaffolding is
-    # P3-13.
-
-    #Nedeed?
-    # By default, do not warn when built on machines using only VS Express:
-    #IF(NOT DEFINED CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_NO_WARNINGS)
-    #  SET(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_NO_WARNINGS ON)
-    #ENDIF()
-
-    # Force to always compile with W4
-    #if(CMAKE_CXX_FLAGS MATCHES "/W[0-4]")
-    #    string(REGEX REPLACE "/W[0-4]" "/W4" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-    #else()
-    #    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W4")
-    #endif()
-
-    #Build static version of the library for windows
-    if(BUILD_STATIC)
-        #We link statically to reduce dependancies
-        foreach(flag_var CMAKE_CXX_FLAGS CMAKE_CXX_FLAGS_DEBUG CMAKE_CXX_FLAGS_RELEASE CMAKE_CXX_FLAGS_MINSIZEREL CMAKE_CXX_FLAGS_RELWITHDEBINFO)
-            if(${flag_var} MATCHES "/MD")
-                string(REGEX REPLACE "/MD" "/MT" ${flag_var} "${${flag_var}}")
-            endif(${flag_var} MATCHES "/MD")
-            if(${flag_var} MATCHES "/MDd")
-                string(REGEX REPLACE "/MDd" "/MTd" ${flag_var} "${${flag_var}}")
-            endif(${flag_var} MATCHES "/MDd")
-        endforeach(flag_var)
-    endif()
-
-    #Set where is the BtaTofApi in windows, In unix we asume BtaConfig.cmake installed
-    #set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_SOURCE_DIR}/cmake/Findbta.cmake)
-else(CMAKE_COMPILER_IS_GNUCC OR CMAKE_COMPILER_IS_GNUCXX)
+# The compiler-option choice used to be `if(MSVC) ... else(CMAKE_COMPILER_IS_GNUCC OR
+# CMAKE_COMPILER_IS_GNUCXX) ... endif()`. The MSVC arm (a generate_product_version()
+# call for Windows resources, a `/W4` forcing block, commented-out VS Express settings,
+# and a stale Findbta MODULE_PATH line) is deleted: P3-2's platform policy makes a Windows
+# configure stop before any of it, and `else(<condition>)` in CMake ignores the condition,
+# so the arm labelled GNU was simply the build. What remains is that arm, unconditional,
+# byte-for-byte — verified by diffing CMakeFiles/toffy.dir/flags.make across the change,
+# not by eyeballing the block. `cmake/generate_product_version.cmake`, which only this
+# call reached, is deleted with it.
 #Unix build options
 
-    # TODO check compile options for build type, Debug, Release, ....
-    list(APPEND DEFINITIONS -DEIGEN_DONT_VECTORIZE -DEIGEN_DISABLE_UNALIGNED_ARRAY_ASSERT -DEIGEN_SUPPORT_STAGE=99)
-    add_compile_options(-pthread -g -ggdb -Wall -Wextra -Wno-long-long)
-    #ARM complains if pthread not added explicitly
-    list(APPEND LIBS pthread)
-endif()
+# TODO check compile options for build type, Debug, Release, ....
+list(APPEND DEFINITIONS -DEIGEN_DONT_VECTORIZE -DEIGEN_DISABLE_UNALIGNED_ARRAY_ASSERT -DEIGEN_SUPPORT_STAGE=99)
+# -Werror=return-type, deliberately this ONE diagnostic and not the blanket -Werror that
+# the note further down declines (28 warnings elsewhere, counters.md 15a).
+#
+# Why this one: falling off the end of a value-returning function is undefined behaviour,
+# not style, and `updateConfig` becoming `int` (A23) made that shape live in 45 classes at
+# once. Nothing else enumerates them -- the vtable is unchanged, a linker cannot see a
+# missing return, and abi_surface.sh compares names. The compiler named all 25 bodies plus
+# one trailing `return;` with no value, and the full build (Debug, PCL ON, BTA ON, tests)
+# compiles clean with it -- verified in a directory configured with no CMAKE_CXX_FLAGS of
+# its own, because an earlier "clean" claim in this session was inherited from a configured
+# flag and proved nothing about this line.
+#
+# If it fires on a configuration not built here (gcc 7.5 on the target), that is a true
+# positive with a one-line fix: a caller is reading an unset return register.
+add_compile_options(-pthread -g -ggdb -Wall -Wextra -Wno-long-long -Werror=return-type)
+#ARM complains if pthread not added explicitly
+list(APPEND LIBS pthread)
 
 #######################################
 # Build static of dynamic version of the lib. Common options
@@ -400,34 +373,35 @@ find_package(Boost
 list(APPEND LIBS ${Boost_LIBRARIES})
 add_definitions(-DBOOST_ALL_DYN_LINK )
 
-if(NOT MSVC)
-    find_package(PkgConfig)
-    pkg_search_module(Eigen3 REQUIRED eigen3)
-    include_directories(${Eigen3_INCLUDE_DIRS})
+# Unconditional (P3-13): this was `if(NOT MSVC)`, and the platform policy at the top
+# of this file means every configure this tree allows takes this arm. The work inside
+# — pkg-config, Eigen3, log4cplus — is what actually runs on every supported build.
+find_package(PkgConfig)
+pkg_search_module(Eigen3 REQUIRED eigen3)
+include_directories(${Eigen3_INCLUDE_DIRS})
 
-    # log4cplus (P2-17) — the logging backend.
-    #
-    # `toffy/logging.hpp` names no backend and no consumer includes this; it is
-    # here so that `libtoffy.so`'s own link line carries the library.
-    #
-    # Found through pkg-config, NOT through `find_package(log4cplus)`, and that
-    # is a workaround for a measured packaging defect rather than a style
-    # choice. Ubuntu's liblog4cplus-dev exports
-    #
-    #   INTERFACE_LINK_LIBRARIES "/usr/.../librt.a;/usr/.../libnsl.so"
-    #
-    # in log4cplusTargets.cmake, and it does not depend on libnsl-dev, so on a
-    # machine that has liblog4cplus-dev and not libnsl-dev — which is what
-    # `apt-get install liblog4cplus-dev` produces — the imported target names a
-    # file that is not there and every link fails with
-    # "No rule to make target '/usr/.../libnsl.so'". pkg-config gives
-    # `-llog4cplus` and nothing else. Re-test `find_package(log4cplus)` if the
-    # package is ever fixed; the imported target is the better mechanism.
-    pkg_search_module(LOG4CPLUS REQUIRED log4cplus)
-    include_directories(${LOG4CPLUS_INCLUDE_DIRS})
-    link_directories(${LOG4CPLUS_LIBRARY_DIRS})
-    list(APPEND LIBS ${LOG4CPLUS_LIBRARIES})
-endif()
+# log4cplus (P2-17) — the logging backend.
+#
+# `toffy/logging.hpp` names no backend and no consumer includes this; it is
+# here so that `libtoffy.so`'s own link line carries the library.
+#
+# Found through pkg-config, NOT through `find_package(log4cplus)`, and that
+# is a workaround for a measured packaging defect rather than a style
+# choice. Ubuntu's liblog4cplus-dev exports
+#
+#   INTERFACE_LINK_LIBRARIES "/usr/.../librt.a;/usr/.../libnsl.so"
+#
+# in log4cplusTargets.cmake, and it does not depend on libnsl-dev, so on a
+# machine that has liblog4cplus-dev and not libnsl-dev — which is what
+# `apt-get install liblog4cplus-dev` produces — the imported target names a
+# file that is not there and every link fails with
+# "No rule to make target '/usr/.../libnsl.so'". pkg-config gives
+# `-llog4cplus` and nothing else. Re-test `find_package(log4cplus)` if the
+# package is ever fixed; the imported target is the better mechanism.
+pkg_search_module(LOG4CPLUS REQUIRED log4cplus)
+include_directories(${LOG4CPLUS_INCLUDE_DIRS})
+link_directories(${LOG4CPLUS_LIBRARY_DIRS})
+list(APPEND LIBS ${LOG4CPLUS_LIBRARIES})
 
 # PCL
 if(NOT WITHOUT_PCL)
@@ -585,20 +559,52 @@ if (HAS_BTA)
     set(TOFFY_BTA_OBJ $<TARGET_OBJECTS:toffy_bta>)
 endif()
 
+# This list is flat, and it has to be (P3-14). An attempt to introduce two aggregate
+# object targets — one per layer — and reach them instead of enumerating, failed three ways
+# in a scratch copy, counted from `CMakeFiles/toffy.dir/link.txt`:
+#
+#   | reaching the aggregate via                     | objects arriving |
+#   |------------------------------------------------|------------------|
+#   | `$<TARGET_OBJECTS:toffy_libs>`                  | 0                |
+#   | `target_link_libraries(toffy PRIVATE <agg>)`, sourceless | configure error: `No SOURCES given to target` |
+#   | the same, with a stub translation unit         | 1 — the stub. The members still arrive as 0 |
+#
+# `$<TARGET_OBJECTS:t>` is `t`'s own compiled objects; an aggregate whose members are object
+# libraries compiles nothing and propagates nothing. The `toffy_libs`/`toffy_filters`
+# targets that had been sitting on that misunderstanding are deleted; the enumeration below
+# is the single honest source of `libtoffy.so`'s contents, and
+# `tools/object_contributions.sh` fails CI if any declared OBJECT library exists in a build
+# while contributing no object to it.
+#
+# Measured, because the reasoning is attractive and wrong. `$<TARGET_OBJECTS:t>` expands to
+# the object files **`t` compiles itself**. When `t`'s own sources are `$<TARGET_OBJECTS:u>`
+# expressions — which is exactly what `toffy_libs` and `toffy_filters` are — `t` compiles
+# nothing, and the nesting does not propagate: referencing the aggregate yields nothing
+# (cmake 3.28, aarch64). So those two aggregate targets contribute 0 objects, and the flat
+# enumeration below is the only thing putting code into `libtoffy.so`. Decorative targets
+# worth removing in their own right — recorded in `cleanup/plan/build-and-hygiene.md` — but
+# removing the enumeration is not a cleanup, it is a broken build.
+#
+# What this list *did* hide is the `P3-8` inversion: `toffy_tracking` was named here, in
+# `modules/filters`, and in `libraries/` — three routes for the same three objects, so
+# deleting any one changed nothing and no experiment could distinguish the honest edge from
+# the lying one. The fix therefore had to be measured on the object list rather than
+# deduced, and the verification command for any future edit to this block is:
+#
+#   cmake --build <build> && tr ' ' '\n' < <build>/CMakeFiles/toffy.dir/link.txt \
+#     | grep '\.o$' | sort | diff - /tmp/toffy-objects.baseline
+#
 add_library( ${PROJECT_NAME} SHARED 
-    # libs
-    $<TARGET_OBJECTS:toffy_libs> 
+    # libraries/ layer — see P3-14: these are enumerated, not aggregated
     $<TARGET_OBJECTS:toffy_lib_common> 
     $<TARGET_OBJECTS:toffy_lib_tracer> 
     $<TARGET_OBJECTS:toffy_lib_graphs> 
     $<TARGET_OBJECTS:toffy_lib_skel> 
-    $<TARGET_OBJECTS:toffy_tracking> 
 
     # modules:
     ${TOFFY_BTA_OBJ} 
     $<TARGET_OBJECTS:toffy_core> 
-    # filters
-    $<TARGET_OBJECTS:toffy_filters> 
+    # filters layer — same, and toffy_3d only when PCL was found
 
     $<TARGET_OBJECTS:toffy_base> 
     ${TOFFY_3D_OBJ} 
@@ -634,7 +640,8 @@ set_property(TARGET ${PROJECT_NAME} PROPERTY VERSION ${PROJECT_VERSION})
 # So the SONAME no longer enforces the rule; the release process has to. The rule
 # is: any change to a return type, a vtable, or the layout of a public type is a
 # new major. `tools/abi_surface.sh` makes the mechanical part of that visible —
-# it diffs the exported symbol table against `ci/abi-surface.txt` and fails on
+# it diffs the exported symbol table against the blessed ABI baseline (kept with the CI wiring in
+# the upstream repository) and fails on
 # removals and signature changes, which is how `v1.10.0` (deleting `toffy::Event`
 # and the virtual `Filter::processEvent`, one vtable slot shorter) would have been
 # caught rather than remembered. `tools/api_change_report.sh` covers the part no
@@ -811,14 +818,11 @@ INSTALL( PROGRAMS ${binaries}
 #######################################
 # Copying headers to build directory for windows
 #######################################
-if(MSVC)
-    FILE( COPY ${headers_dirs} DESTINATION include/ FILES_MATCHING PATTERN "*.hpp")
-    FILE( COPY ${config_h} DESTINATION include/${PROJECT_NAME}/common/ FILES_MATCHING PATTERN "*.h")
-    # The ${export_h} copy that used to sit here is gone with the header itself (P3-10).
-    # The whole if(MSVC) block is dead code -- P2-2 makes a Windows configure stop
-    # before it -- and is slated for deletion in P3-13.
-    export(TARGETS ${PROJECT_NAME} FILE "${PROJECT_BINARY_DIR}/generated/${PROJECT_NAME}Targets.cmake")
-endif()
+# Copying headers to the build directory for a Windows IDE: deleted (P3-13).
+# Unreachable since P2-2 — and note that the `export(TARGETS ...)` call inside it was
+# not Windows-specific, it simply never ran on any platform this tree supports. The
+# package config consumers actually use comes from install(EXPORT ...) above, which is
+# why removing this changed nothing: no build tree has ever had this file generated.
 
 #######################################
 # uninstall target

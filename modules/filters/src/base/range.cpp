@@ -44,7 +44,7 @@ int toffy::filters::Range::loadConfig(const boost::property_tree::ptree& pt) {
 }
 */
 
-void toffy::filters::Range::updateConfig(const boost::property_tree::ptree &pt) {
+int toffy::filters::Range::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -57,6 +57,7 @@ void toffy::filters::Range::updateConfig(const boost::property_tree::ptree &pt) 
     _in_img = pt.get<string>("inputs.img",_in_img);
     _out_img = pt.get<string>("outputs.img",_out_img);
 
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool toffy::filters::Range::filter(const Frame &in, Frame& out) {

@@ -44,7 +44,7 @@ typedef void (*init_t)(FilterFactory *);
  * | `FilterBank::loadPlugins` | `plugins` | **threw `ptree_bad_path`** | **discarded** |
  *
  * The throw matters because a config with no `<plugins>` node is ordinary:
- * `becom-knapp-wurthbox`'s `wbox.xml` has none. Only `Player::loadConfig()` is on
+ * a deployed pipeline configuration can have none. Only `Player::loadConfig()` is on
  * the live path, and it is the one that catches -- which is why production works
  * and the other two have never shown up as a failure.
  *

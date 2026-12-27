@@ -15,6 +15,7 @@
    limitations under the License.
 */
 #include <iostream>
+#include <toffy/logging.hpp>
 
 
 #include "toffy/filter_helpers.hpp"
@@ -78,20 +79,16 @@ bool Bilateral::filter(const Frame &in, Frame& out)
     Mat mask = *depth <= 0;
     Mat imgmask;
     depth->copyTo(imgmask,mask);
-    std::cout << "hola" << std::endl;
     erode(imgmask,imgmask,Mat());
-    std::cout << "hola" << std::endl;
     bilateralFilter(*depth, _dst, d, sigmaColor, sigmaSpace, BORDER_REPLICATE);
-    std::cout << "hola" << std::endl;
     _dst = *depth + ((_dst-*depth) & imgmask);
-    std::cout << "hola" << std::endl;
     //_dst /= mask;
 
     *bi = _dst.clone();
 
     
     out.addData(_out_img, bi);
-    cout << id() << " wrote to " << _out_img << endl;
+    toffy::log::debug() << id() << " wrote to " << _out_img << endl;
 
     return true;
 }
@@ -100,7 +97,6 @@ bool Bilateral::filter(const Frame &in, Frame& out)
 int Bilateral::loadConfig(const boost::property_tree::ptree& pt)
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
-    cout << "HAHA!!!" << id() << " " << pt.begin()->first << endl;
     updateConfig(pt.begin()->second );
     return 1;
 }
@@ -121,7 +117,7 @@ boost::property_tree::ptree Bilateral::getConfig() const
     return pt;
 }
 
-void Bilateral::updateConfig(const boost::property_tree::ptree &pt) {
+int Bilateral::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     Filter::updateConfig(pt);
@@ -132,4 +128,5 @@ void Bilateral::updateConfig(const boost::property_tree::ptree &pt) {
     _in_img = pt.get("inputs.img", _in_img);
 
     _out_img = pt.get("outputs.img", _out_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }

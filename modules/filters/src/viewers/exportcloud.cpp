@@ -27,7 +27,7 @@
 using namespace toffy;
 using namespace cv;
 
-void ExportCloud::updateConfig(const boost::property_tree::ptree &pt) {
+int ExportCloud::updateConfig(const boost::property_tree::ptree &pt) {
     LOG(debug) << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -42,6 +42,7 @@ void ExportCloud::updateConfig(const boost::property_tree::ptree &pt) {
     pt_optional_get_default( pt, "options.xyz",_xyz, false);
 
     _in_cloud = pt.get<std::string>("inputs.cloud",_in_cloud);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree ExportCloud::getConfig() const {

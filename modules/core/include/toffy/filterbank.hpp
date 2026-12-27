@@ -89,8 +89,7 @@ class FilterBank : public Filter
      * @param type
      * @param counter
      */
-    FilterBank(std::string type, std::size_t counter)
-        : Filter(type, counter)
+    FilterBank(std::string type, std::size_t counter) : Filter(type, counter)
     {
         ff = FilterFactory::getInstance();
         this->bank(this);
@@ -247,6 +246,22 @@ class FilterBank : public Filter
     size_t size() const { return _pipe.size(); }
 
     /**
+     * @brief The pipeline in order, as one O(n) walk. X5.
+     *
+     * WHY. A UI that lists the filters used to do `size()` and then
+     * `getFilter(name)` per row, and `getFilter(name)` is a linear scan -- n rows,
+     * n scans, n^2 comparisons, all of it from an HTTP handler on every refresh.
+     * The list is the operation; the lookup-by-name is not. This returns the same
+     * pointers `getFilter(int)` returns, in the same order, in one pass.
+     *
+     * Const pointers on purpose: a listing that hands back `Filter*` invites
+     * mutation of a live pipeline from whatever code was only trying to display it.
+     * The pointers are non-owning observers into `_pipe`, valid while this bank
+     * holds the filter -- same caveat as getFilter().
+     */
+    std::vector<const Filter*> filters() const;
+
+    /**
      * @brief Runs all defined filters and accumulate result for external api
      * @return true if processing worked, false on error
      */
@@ -255,7 +270,7 @@ class FilterBank : public Filter
     /**
      * @brief loadFileConfig
      * @param configFile
-     * @return Positive on success, negative or 0 if failled
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      *
      * Load the XML file into the property tree. If reading fails
      * (cannot open file, parse error), an exception is thrown.
@@ -285,6 +300,37 @@ class FilterBank : public Filter
      */
     virtual int loadFileConfig(const std::string& configFile);
 
+    /**
+     * @brief Load a config file and report WHY anything was rejected. X5 / A23.
+     *
+     * The `int` loaders above use four conventions in adjacent functions (-1/1, 0/1
+     * where 0 is the failure, delegation, and a throw), so a caller has nothing
+     * reliable to switch on. These return the reasons instead. They are named
+     * differently on purpose: the return type is NOT part of a C++ mangled name, so
+     * redefining `loadFileConfig` in place would produce the same symbol with a
+     * different calling convention -- a stale plug-in .so would link cleanly,
+     * corrupt at runtime, and `tools/abi_surface.sh` would report the baseline
+     * unchanged. New names make the change a link error instead of a silent one.
+     *
+     * Nothing here throws for a configuration problem: the report is the failure
+     * channel. The legacy entry points are untouched, including their throw.
+     */
+    ConfigReport tryLoadFileConfig(const std::string& configFile);
+
+    /** @brief In-memory form of tryLoadFileConfig(). See the note above. */
+    ConfigReport tryLoadConfig(const boost::property_tree::ptree& pt,
+                               const std::string& confFile = "");
+
+    /**
+     * @brief Load `<globals>` and report the outcome.
+     *
+     * `filterbank.cpp:238` used to call `loadGlobals(ptRead)` and drop the `int`
+     * on the floor, so a `<globals>` block that failed to load was invisible. On
+     * this path the value is read. A missing `<globals>` node is NOT an issue: it
+     * is optional, and `loadGlobals()` returns 0 for it.
+     */
+    ConfigReport tryLoadGlobals(const boost::property_tree::ptree& pt);
+
     // virtual int loadConfig(const boost::property_tree::ptree& pt);
 
     /**
@@ -313,7 +359,7 @@ class FilterBank : public Filter
      * @brief Recursive version
      * @param confFile
      * @param pt
-     * @return Positive on success, negative or 0 if failed
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      */
     virtual int loadConfig(const boost::property_tree::ptree& pt,
                            const std::string& confFile);
@@ -366,7 +412,7 @@ class FilterBank : public Filter
      * @param confFile
      * @param begin
      * @param end
-     * @return Positive on success, negative or 0 if failed
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      *
      * Load all the filter contained in a ptree that commes from a
      * \<filterBank> node or the base node \<toffy>
@@ -381,7 +427,7 @@ class FilterBank : public Filter
      * @brief Loads a single Filter from the ptree
      * @param confFile
      * @param it
-     * @return Positive on success, negative or 0 if failed
+     @return the A23 result integer (see toffy::Filter::loadConfig): 1 the item was handled, -1 it could not be -- an unknown filter type or a failed <filterGroup> -- and no 0 is returned. The 0 this comment used to mention as a failure came from the "could not instantiate" path, which returns -1 now.
      *
      * Check every element of the config file and creates the filter declared
      * on it.
@@ -420,8 +466,9 @@ class FilterBank : public Filter
     int loadPlugins(const boost::property_tree::ptree& pt);
 
    private:
-    FilterFactory* ff = nullptr;  ///< Pointer to the FilterFactory (a singleton,
-                                  ///< so a non-owning observer)
+    FilterFactory* ff =
+        nullptr;  ///< Pointer to the FilterFactory (a singleton,
+                  ///< so a non-owning observer)
     /**
      * @brief Filter container; the bank owns what is in it (P2-5).
      *
@@ -431,6 +478,42 @@ class FilterBank : public Filter
      * borrowers and no owner is how a renamed filter leaked and a filter in two
      * banks was freed twice.
      */
+    /**
+     * @brief The item loop, shared by the legacy `loadConfig(file, begin, end)` and
+     * by `tryLoadConfig`, so the two cannot drift.
+     *
+     * `rep` is null on the legacy path, which is what keeps that path's behaviour
+     * byte-for-byte the same -- including its `if (!ret)` error count, which does
+     * NOT count a -1 (a failed `filterGroup`); tryLoadConfig does diagnose a -1,
+     * and the divergence is recorded rather than silently corrected.
+     * @return the number of items the legacy rule counted as errors.
+     */
+    int loadConfigItems(const std::string& configFile,
+                        boost::property_tree::ptree::const_iterator begin,
+                        boost::property_tree::ptree::const_iterator end,
+                        ConfigReport* rep);
+
+    /**
+     * @brief One config item, loaded and reported. @return true if it loaded.
+     *
+     * The reporting sibling of the virtual handleConfigItem(): same three branches,
+     * same object-graph effects, but the reasons the legacy version returns as a
+     * bare int -- or drops -- are put into `rep`. Two handlers rather than one with
+     * a null-check inside, because the legacy one is virtual and its exact body is
+     * what third-party FilterBank subclasses inherit and override; wrapping it in
+     * the reporting path would have made every reason depend on which subclass
+     * someone happened to compile against.
+     *
+     * CONSEQUENCE, stated rather than buried: a subclass that overrides
+     * handleConfigItem() is used by the legacy path and NOT by tryLoadConfig(). No
+     * such override exists in this tree (measured: `git grep` finds none outside
+     * FilterBank itself); if one appears, tryLoadConfig must learn to call it.
+     */
+    bool handleConfigItemReporting(
+        const std::string& configFile,
+        const boost::property_tree::ptree::const_iterator& it,
+        ConfigReport& rep);
+
     std::vector<FilterPtr> _pipe;
 
     boost::property_tree::ptree
@@ -470,8 +553,23 @@ class FilterBank : public Filter
      * @brief Overrides the Filter loadGlobals to save the local FilterBank
      * globals
      * @param pt
-     * @return Positive on success, negative or 0 if failed
+     @return the A23 result integer: 1 applied the globals, 0 there was no <globals> node at all (nothing applied, not an error), < 0 failed. The old wording here said "negative or 0 if failed", which is exactly what invites `if (rc != 0) fail` -- and a config with no <globals> is not a failure: wbox.xml is one of those.
      */
+    // protected, not private -- and that is a behaviour change for subclasses, so
+    // the reason is in the header rather than in a commit message. It was private,
+    // and a private *virtual* is a contradiction wherever an extension point is
+    // meant: a subclass can override it (the vtable entry is reachable regardless of
+    // access), but it cannot call the base from the override. So anything wanting to
+    // ADD to the globals handling must either duplicate it or skip it, and skipping
+    // silently loses the `toffy.globals.options.<type>` pass that every filter reads
+    // its device parameters from. Measured while writing the A23 report, not
+    // theorised: `tests/test_config_report.cpp` could only produce a globals failure
+    // by returning -1 outright, precisely because it could not call through.
+    //
+    // Widening access changes no ABI (access labels do not enter the mangled name or
+    // the vtable) and cannot break a caller, since a private member had none outside
+    // the class.
+   protected:
     virtual int loadGlobals(const boost::property_tree::ptree& pt);
 };
 

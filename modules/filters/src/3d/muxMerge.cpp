@@ -52,7 +52,7 @@ int MuxMerge::loadConfig(const boost::property_tree::ptree& pt)
 }
 */
 
-void MuxMerge::updateConfig(const boost::property_tree::ptree &pt)
+int MuxMerge::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
@@ -73,6 +73,7 @@ void MuxMerge::updateConfig(const boost::property_tree::ptree &pt)
 
     update = true;
 
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool MuxMerge::filter(const std::vector<Frame*>& in, Frame& out) 

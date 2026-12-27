@@ -56,7 +56,7 @@ boost::property_tree::ptree Xyz2Pcl::getConfig() const
     return pt;
 }
 
-void Xyz2Pcl::updateConfig(const boost::property_tree::ptree& pt)
+int Xyz2Pcl::updateConfig(const boost::property_tree::ptree& pt)
 {
     using namespace boost::property_tree;
 
@@ -72,6 +72,7 @@ void Xyz2Pcl::updateConfig(const boost::property_tree::ptree& pt)
     pt_optional_get_default(pt, "options.borderBottom", borderBottom, 30);
     pt_optional_get_default(pt, "options.borderLeft", borderLeft, 30);
     pt_optional_get_default(pt, "options.borderRight", borderRight, 30);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool Xyz2Pcl::filter(const Frame& in, Frame& out)

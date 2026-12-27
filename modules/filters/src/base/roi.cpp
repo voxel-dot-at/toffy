@@ -47,7 +47,7 @@ toffy::filters::Roi::Roi()
     _filter_counter++;
 }
 
-void toffy::filters::Roi::updateConfig(const boost::property_tree::ptree &pt)
+int toffy::filters::Roi::updateConfig(const boost::property_tree::ptree &pt)
 {
     toffy::log::debug() << __FUNCTION__ << " " << id();
 
@@ -72,6 +72,7 @@ void toffy::filters::Roi::updateConfig(const boost::property_tree::ptree &pt)
         _in_img = pt.get<string>("inputs.img", _in_img);
     // Read value or set input
     _out_img = pt.get<string>("outputs.img", _in_img);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 bool toffy::filters::Roi::filter(const Frame &in, Frame &out)

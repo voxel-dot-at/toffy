@@ -16,11 +16,11 @@
 */
 #pragma once
 
+#include <toffy/config_report.hpp>
 #include <toffy/logging.hpp>
 
 #include <toffy/controller.hpp>
 #include <toffy/filterfactory.hpp>
-
 
 namespace toffy {
 /**
@@ -38,8 +38,9 @@ namespace toffy {
  * and thread-safe run state. Stage X5 of
  * cleanup/plan/controller-extraction.md.
  */
-class Player {
-public:
+class Player
+{
+   public:
     /**
      * @brief Constructor that sets the debug filter
      * @param severity minimum severity that will be emitted
@@ -59,9 +60,22 @@ public:
     /**
      * @brief Read the toffy config file and instanciate all filters
      * @param configFile XML file with toffy filters
-     * @return Positive on success, negative or 0 in failed
+     @return the result integer documented on toffy::Filter::loadConfig (A23): > 0 applied, 0 nothing applied which is NOT an error, < 0 failed.
      */
-    int loadConfig(const std::string &configFile);
+    int loadConfig(const std::string& configFile);
+
+    /**
+     * @brief Load a pipeline and report WHY anything was rejected. X5 / A23.
+     *
+     * This is the accessor a remote UI needs: `loadConfig()` returns an `int` whose
+     * meaning depends on which of four conventions the code path happens to use,
+     * and the reason for a rejection goes to the log and nowhere else. Returns the
+     * report; never throws for a configuration problem.
+     */
+    ConfigReport tryLoadConfig(const std::string& configFile)
+    {
+        return _controller.tryLoadConfigFile(configFile);
+    }
 
     /**
      * @brief An accessor to the Frame to load data from different sources
@@ -74,6 +88,32 @@ public:
      * @return the active frame
      */
     Frame& getFrame() { return _controller.getFrame(); }
+
+    /**
+     * @brief Read the blackboard from another thread. X5 -- forwards to
+     * Controller::frameSnapshot(), which carries the contract (consistent slot set,
+     * shared pixel data, published once per pipeline iteration, never null).
+     *
+     * This is the accessor the facade is supposed to have had: `getFrame()` is the
+     * pipeline thread's view, and a remote UI that reaches through `getController()`
+     * for it reproduces the race the deleted HTTP layer had.
+     */
+    std::shared_ptr<const Frame> frameSnapshot() const
+    {
+        return _controller.frameSnapshot();
+    }
+
+    /** @brief How many frames the pipeline has published (X5). */
+    unsigned long long snapshotCount() const
+    {
+        return _controller.snapshotCount();
+    }
+
+    /** @brief The controller's state without needing write access (X5). */
+    Controller::state getState() const { return _controller.getState(); }
+
+    /** @brief Read-only view of the controller (X5). */
+    const Controller* getController() const { return &_controller; }
 
     /**
      * @brief Query the frame if data is available under "key"
@@ -129,14 +169,13 @@ public:
      * with P2-5 -- Controller::baseFilterBank is a FilterPtr now -- and is the
      * only change a caller of this function has to make.
      */
-    FilterBank* filterBank() {return _controller.baseBank().get();}
+    FilterBank* filterBank() { return _controller.baseBank().get(); }
 
-    Controller * getController() {return &_controller;}
+    Controller* getController() { return &_controller; }
 
-private:
-
+   private:
     Controller _controller;
 
     void loadPlugins(const boost::property_tree::ptree& pt);
 };
-} // namespace toffy
+}  // namespace toffy

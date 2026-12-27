@@ -28,6 +28,7 @@
 
 #include <toffy/detection/detectedObject.hpp>
 #include <toffy/detection/blobs.hpp>
+#include <toffy/logging.hpp>
 
 
 
@@ -64,7 +65,7 @@ Blobs::Blobs(): Filter(Blobs::id_name,_filter_counter),
 Blobs::~Blobs() {}
 
 
-void Blobs::updateConfig(const boost::property_tree::ptree &pt) {
+int Blobs::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -91,6 +92,7 @@ void Blobs::updateConfig(const boost::property_tree::ptree &pt) {
 
     sharpenEdges = pt.get<bool>("options.sharpenEdges", sharpenEdges);
     _filterInternals = pt.get<bool>("options.filterInternals", _filterInternals);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree Blobs::getConfig() const {
@@ -140,7 +142,7 @@ bool Blobs::filter(const toffy::Frame& in, toffy::Frame& out)
     if (!cam && !xyzMode) {
         if (in.hasKey(CAM_SLOT)) {
             cam = boost::any_cast<cam::CameraPtr>(in.getData(CAM_SLOT));
-            cout << "CAM found " << cam->name << endl;
+            toffy::log::debug() << "CAM found " << cam->name;
         } else {
             toffy::log::warning() << __FUNCTION__ << " " << id()
                                        << " NO cameraPtr found in Frame!";
@@ -172,7 +174,8 @@ bool Blobs::filter(const toffy::Frame& in, toffy::Frame& out)
 
     out.addData(out_blobs, blobs);
 
-    cout << id() << ": blobs saved into " << out_blobs << " size  =" << blobs->size() << endl;
+    toffy::log::debug() << id() << ": blobs saved into " << out_blobs
+                        << " size  =" << blobs->size();
     return true;
 }
 
@@ -198,7 +201,7 @@ void Blobs::findBlobs(const Frame& frame, cv::Mat& img, cv::Mat& ampl, int fc, s
     m.convertTo(m,CV_8U,255.0/(max-min),-255.0*min/(max-min));
 
     if (dbg) { 
-        cout << "minmax " << min << ", " << max << endl;
+        toffy::log::debug() << "minmax " << min << ", " << max;
         imshow("m2 " , m);
     }
     //Apply the optional morphology operation
@@ -253,7 +256,11 @@ void Blobs::findBlobs(const Frame& frame, cv::Mat& img, cv::Mat& ampl, int fc, s
     Moments mu;
     Point2f mc;
 
-    if (dbg) cout << "Blobs: # = " << contours.size() << endl;
+    // Was `if (dbg) cout`, with `dbg` a compile-time false unless toffy_DEBUG is defined —
+    // which it never is, so this line has never printed in any build this project makes. The
+    // log level now does what the flag was standing in for; `dbg` stays, because it also
+    // guards the debug imshow() windows below.
+    toffy::log::debug() << id() << " Blobs: # = " << contours.size();
 
     for( size_t i = 0; i< contours.size(); i++ ) {
         mu = moments( contours[i] );
@@ -310,10 +317,10 @@ void Blobs::findBlobs(const Frame& frame, cv::Mat& img, cv::Mat& ampl, int fc, s
             cv::Point3d out;
 	    cam::pointTo3d(*mx, *my, *mz, obj->massCenter,out);
             obj->massCenter3D = out;
-        if (dbg) cout << "XYZ mass " << i << " " << obj->massCenter3D << endl;
+        toffy::log::debug() << "XYZ mass " << i << " " << obj->massCenter3D;
         } else if (cam) {
             cam->pointTo3D(obj->massCenter, obj->massCenterZ, obj->massCenter3D);
-        if (dbg) cout << "CAM mass " << i << " " << obj->massCenter3D << endl;
+        toffy::log::debug() << "CAM mass " << i << " " << obj->massCenter3D;
         } else {
 
         }
@@ -324,16 +331,12 @@ void Blobs::findBlobs(const Frame& frame, cv::Mat& img, cv::Mat& ampl, int fc, s
 
         if (dbgShape) {
             DetectedObject *o = obj;
-            cout << setprecision(6);
-            cout << "BLB " << o->idx << "\t"
-                 << o->massCenter.x << "\t"<< o->massCenter.y << "\t"
-                    /*
-                  << o->mo.m00 << "\t" << o->mo.m10 << "\t"
-                  << o->mo.m01 << "\t" << o->mo.m20 << "\t"
-                  << o->mo.m11 << "\t" << o->mo.m02 << "\t"
-                  << o->mo.m30 << "\t" << o->mo.m21 << "\t"
-                  << o->mo.m12 << "\t" << o->mo.m03 << "\t"
-                */
+            // One record for the whole report line: `cout << setprecision(6);` was a separate
+            // stream call, and converting statement-by-statement would have split one BLB
+            // record across two log lines. Precision is now part of the record.
+            toffy::log::debug() << std::setprecision(6)
+                 << "BLB " << o->idx << "\t"
+                 << o->massCenter.x << "\t" << o->massCenter.y << "\t"
                  << "mu\t"
                  << o->mo.mu20 << "\t" << o->mo.mu11 << "\t"
                  << o->mo.mu02 << "\t" << o->mo.mu30 << "\t"
@@ -343,9 +346,7 @@ void Blobs::findBlobs(const Frame& frame, cv::Mat& img, cv::Mat& ampl, int fc, s
                  << o->mo.nu20 << "\t" << o->mo.nu11 << "\t"
                  << o->mo.nu02 << "\t" << o->mo.nu30 << "\t"
                  << o->mo.nu21 << "\t" << o->mo.nu12 << "\t"
-                 << o->mo.nu03
-
-                 << endl;
+                 << o->mo.nu03;
         }
     }
 

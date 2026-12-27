@@ -19,13 +19,11 @@ int RasterSegment::RID = 0;
 RasterSegment::RasterSegment(RasterPoint& start, RasterPoint& end)
     : id(RID++), start(&start), end(&end), len(0), myGraph(0), pruned(false) {
 
-          // cout << "NEW SEG " << id << " " << start << " " << end << endl;
       };
 
 RasterSegment::RasterSegment(const RasterSegment& o)
     : id(o.id), start(o.start), end(o.end), pts(o.pts), len(o.len)
 {
-    std::cout << "CPY SEG " << o.id << " " << (string) * this << std::endl;
     // for (int i=0;i<8;i++) next[i] = o.next[i];
 };
 

@@ -43,7 +43,7 @@ int CloudViewOpenCv::loadConfig(const boost::property_tree::ptree& pt) {
     return true;
 }
 
-void CloudViewOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
+int CloudViewOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -51,6 +51,7 @@ void CloudViewOpenCv::updateConfig(const boost::property_tree::ptree &pt) {
     Filter::updateConfig(pt);
 
     _in_cloud = pt.get<std::string>("inputs.cloud",_in_cloud);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree CloudViewOpenCv::getConfig() const {

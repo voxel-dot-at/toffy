@@ -38,7 +38,7 @@ AmplitudeRange::AmplitudeRange(): Filter(AmplitudeRange::id_name, _filter_counte
     _filter_counter++;
 }
 
-void AmplitudeRange::updateConfig(const boost::property_tree::ptree &pt) {
+int AmplitudeRange::updateConfig(const boost::property_tree::ptree &pt) {
     toffy::log::debug() << __FUNCTION__ <<  " " << id();
 
     using namespace boost::property_tree;
@@ -53,6 +53,7 @@ void AmplitudeRange::updateConfig(const boost::property_tree::ptree &pt) {
 
     _out_depth = pt.get<string>("outputs.depth",_out_depth);
     _out_ampl = pt.get<string>("outputs.ampl",_out_ampl);
+    return 1;  // applied (A23: updateConfig reports a result)
 }
 
 boost::property_tree::ptree AmplitudeRange::getConfig() const {

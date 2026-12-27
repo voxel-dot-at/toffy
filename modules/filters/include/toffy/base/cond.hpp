@@ -36,7 +36,7 @@ class Cond : public FilterBank
 
     virtual boost::property_tree::ptree getConfig() const;
 
-    virtual void updateConfig(const boost::property_tree::ptree &pt);
+    virtual int updateConfig(const boost::property_tree::ptree &pt);
 
     virtual bool filter(const Frame& in, Frame& out);
 
@@ -45,6 +45,23 @@ class Cond : public FilterBank
 
     // derived from FilterBank:
     virtual int loadConfig(const boost::property_tree::ptree& pt, const std::string& confFile = "");
+    /**
+     * @brief Say WHAT a do-nothing <cond/> means, instead of returning 0 and leaving
+     *        the reader to guess.
+     *
+     * `loadConfig()` returns 0 when the `<cond/>` declares no dependent filters, and
+     * that 0 is the case that DEFINED the convention -- it is a valid configuration, so
+     * `0` could not mean "failure" (see `Filter::loadConfig`). A bare 0 in a report is
+     * technically correct and useless, so the override states the situation the log
+     * line already contained, which is what `tryLoadConfig()` being virtual is for.
+     *
+     * It calls `Filter::tryLoadConfig()` rather than reimplementing the conversion, so
+     * the code-to-severity mapping stays in one place; the sentence is added alongside,
+     * not instead -- `Cond` being a `FilterBank` subclass, its own item handling still
+     * reports through the bank path.
+     */
+    toffy::ConfigReport tryLoadConfig(
+        const boost::property_tree::ptree& pt) override;
     
    private:
     bool enabled;  ///< switch if the contained filters shall be run or not
