@@ -176,3 +176,11 @@ target_compile_definitions(test_plugin_loading PRIVATE
   TOFFY_TEST_PLUGIN_WRONGVER="$<TARGET_FILE:toffy_test_plugin_wrongver>")
 target_link_libraries(test_plugin_loading toffy ${LOG4CPLUS_LIBRARIES} GTest::gtest GTest::gtest_main)
 add_test(NAME plugin_loading COMMAND test_plugin_loading)
+
+# toffy#16: the only test in the suite that logs from more than one thread. Before it existed, a
+# log4cplus built single-threaded against threaded headers corrupted the heap on the target and
+# nothing here could see it: 17 of 21 tests passed and the crash surfaced in the one threaded test,
+# which is how a logging-backend defect arrived filed against the lane code.
+add_executable(test_logging_threaded test_logging_threaded.cpp)
+target_link_libraries(test_logging_threaded toffy GTest::gtest GTest::gtest_main)
+add_test(NAME logging_threaded COMMAND test_logging_threaded)

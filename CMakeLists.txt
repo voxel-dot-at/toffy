@@ -398,10 +398,142 @@ include_directories(${Eigen3_INCLUDE_DIRS})
 # "No rule to make target '/usr/.../libnsl.so'". pkg-config gives
 # `-llog4cplus` and nothing else. Re-test `find_package(log4cplus)` if the
 # package is ever fixed; the imported target is the better mechanism.
-pkg_search_module(LOG4CPLUS REQUIRED log4cplus)
+# log4cplus: pkg-config first, CMake package config as the fallback. The order is deliberate and it
+# is NOT a preference for pkg-config as a mechanism -- see the libnsl note above. On Debian and Ubuntu
+# `apt-get install liblog4cplus-dev` provides a .pc but a broken imported target (it names a
+# libnsl.so that the package does not depend on, so every link dies on "No rule to make target
+# /usr/.../libnsl.so"); a from-source install may ship only the CMake package, and then pkg-config
+# alone cannot see it. Both routes are tried, and the threading check below runs whichever answered.
+#
+# Being exact about why the fallback is here, because it was written on a belief that turned out false.
+# I assumed the deployed target's from-source log4cplus shipped a CMake config and no .pc, and that the
+# hand-written .pc added to make the build work was therefore unavoidable. It was not: that prefix does
+# have lib/pkgconfig/log4cplus.pc, and pkg-config finds it on its own from CMAKE_PREFIX_PATH. The
+# hand-written file was never needed, and it named a single-threaded library -- which is precisely how a
+# threaded compile came to link a library with no locks in it (toffy#16). The fallback stays because the
+# two mechanisms genuinely need not co-occur, not because of this prefix. Both branches were exercised
+# on the target: CONFIG forced with -DPKG_CONFIG_EXECUTABLE=/bin/false (reports "discovered via CMake
+# package config", threading consistent, so the per-configuration IMPORTED_LOCATION probe resolves the
+# real file), and the failure case with neither available (FATAL_ERROR with the remediation).
+#
+# Worth knowing before trusting any prefix on that machine: the .pc that shipped inside it declares
+# Version 2.2.1 -- a toffy version, not a log4cplus one -- for a tree whose headers are 2.0.8, and the
+# same lib/ holds liblog4cplus.so.3 (single-threaded, 0 pthread symbols, what liblog4cplus.so points
+# at) and liblog4cplus.so.11 (threaded, 12). That prefix is an overlay of two different installs.
+pkg_search_module(LOG4CPLUS log4cplus)
+set(TOFFY_LOG4CPLUS_DISCOVERY "pkg-config")
+set(TOFFY_LOG4CPLUS_LIBFILE "")
+if(NOT LOG4CPLUS_FOUND)
+    find_package(log4cplus CONFIG QUIET)
+    if(TARGET log4cplus::log4cplus)
+        set(TOFFY_LOG4CPLUS_DISCOVERY "CMake package config")
+        get_target_property(LOG4CPLUS_INCLUDE_DIRS log4cplus::log4cplus
+                            INTERFACE_INCLUDE_DIRECTORIES)
+        # Resolve the real library file so the threading check has something to inspect and
+        # link_directories() has a directory. Imported locations are per-configuration and which one
+        # exists depends on how the package was built, so probe the usual names rather than guess.
+        get_target_property(TOFFY_LOG4CPLUS_LIBFILE log4cplus::log4cplus IMPORTED_LOCATION)
+        if(NOT TOFFY_LOG4CPLUS_LIBFILE OR TOFFY_LOG4CPLUS_LIBFILE MATCHES "NOTFOUND")
+            foreach(_l4c_cfg RELEASE RELWITHDEBINFO MINSIZEREL DEBUG)
+                get_target_property(_l4c_loc log4cplus::log4cplus
+                                    IMPORTED_LOCATION_${_l4c_cfg})
+                if(_l4c_loc AND NOT _l4c_loc MATCHES "NOTFOUND")
+                    set(TOFFY_LOG4CPLUS_LIBFILE "${_l4c_loc}")
+                    break()
+                endif()
+            endforeach()
+        endif()
+        if(TOFFY_LOG4CPLUS_LIBFILE AND NOT TOFFY_LOG4CPLUS_LIBFILE MATCHES "NOTFOUND")
+            get_filename_component(LOG4CPLUS_LIBRARY_DIRS "${TOFFY_LOG4CPLUS_LIBFILE}" DIRECTORY)
+        else()
+            set(LOG4CPLUS_LIBRARY_DIRS "")
+        endif()
+        # The imported target, not a bare -llog4cplus: it carries its own location and usage
+        # requirements, so a prefix that is not on the default search path still links.
+        set(LOG4CPLUS_LIBRARIES log4cplus::log4cplus)
+    endif()
+endif()
+if(NOT LOG4CPLUS_FOUND AND NOT TARGET log4cplus::log4cplus)
+    message(FATAL_ERROR
+            "log4cplus not found by pkg-config or as a CMake package. Install liblog4cplus-dev, or "
+            "point CMake at a from-source install with -DCMAKE_PREFIX_PATH=<prefix> (that install "
+            "ships lib/cmake/log4cplus/log4cplusConfig.cmake and no .pc, so CMAKE_PREFIX_PATH is the "
+            "only way it is seen).")
+endif()
+message(STATUS "log4cplus discovered via ${TOFFY_LOG4CPLUS_DISCOVERY}: "
+               "include=${LOG4CPLUS_INCLUDE_DIRS} libs=${LOG4CPLUS_LIBRARIES}")
 include_directories(${LOG4CPLUS_INCLUDE_DIRS})
-link_directories(${LOG4CPLUS_LIBRARY_DIRS})
+if(LOG4CPLUS_LIBRARY_DIRS)
+    link_directories(${LOG4CPLUS_LIBRARY_DIRS})
+endif()
 list(APPEND LIBS ${LOG4CPLUS_LIBRARIES})
+
+# ── log4cplus threading must agree between header and library ──────────────────────────────
+# log4cplus selects the implementation of every internal lock from one macro,
+# LOG4CPLUS_SINGLE_THREADED, and defining it is the CONSUMER's job: the library records its choice
+# only in which symbols it references. Compile against threaded headers and link a single-threaded
+# build, and caller and library disagree about the shape and behaviour of every lock in the library.
+# That is not a slower path; it is a data race plus an ODR violation. Measured on the deployed
+# target: concurrent toffy::log calls tore their own output and then corrupted the heap
+# (`_int_free` inside `DatePatternConverter::convert`), SIGSEGV on some runs and SIGABRT on others,
+# while single-threaded logging was untouched — which is why 17 of 21 tests passed and the failure
+# looked like it belonged to the one threaded test rather than to the logging backend (toffy#16).
+#
+# Checked mechanically, both ends: what the header the compiler sees defines, and whether the
+# library that will actually be linked references pthreads at all. They have to agree.
+option(TOFFY_SKIP_LOG4CPLUS_THREAD_CHECK
+       "Skip the log4cplus header/library threading agreement check" OFF)
+if(NOT TOFFY_SKIP_LOG4CPLUS_THREAD_CHECK)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_INCLUDES "${LOG4CPLUS_INCLUDE_DIRS}")
+    check_cxx_source_compiles(
+        "#ifdef LOG4CPLUS_SINGLE_THREADED\n#error \"this backend is single-threaded\"\n#endif\nint main() { return 0; }"
+        TOFFY_LOG4CPLUS_HEADERS_THREADED)
+    unset(CMAKE_REQUIRED_INCLUDES)
+
+    set(TOFFY_LOG4CPLUS_LIB_PTHREADS "-1")
+    # The CMake-config route already knows the exact file; the pkg-config route only names a
+    # -L/-l pair, so find the soname-bearing dev symlink there.
+    if(NOT TOFFY_LOG4CPLUS_LIBFILE)
+        find_path(TOFFY_LOG4CPLUS_LIBDIR NAMES liblog4cplus.so liblog4cplus.dylib
+                  PATHS ${LOG4CPLUS_LIBRARY_DIRS} NO_DEFAULT_PATH)
+        if(TOFFY_LOG4CPLUS_LIBDIR)
+            set(TOFFY_LOG4CPLUS_LIBFILE "${TOFFY_LOG4CPLUS_LIBDIR}/liblog4cplus.so")
+        endif()
+    endif()
+    find_program(TOFFY_NM NAMES nm)
+    if(TOFFY_LOG4CPLUS_LIBFILE AND TOFFY_NM)
+        execute_process(
+            COMMAND sh -c "nm -D '${TOFFY_LOG4CPLUS_LIBFILE}' 2>/dev/null | grep -c pthread || true"
+            OUTPUT_VARIABLE TOFFY_LOG4CPLUS_LIB_PTHREADS OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+
+    if(TOFFY_LOG4CPLUS_LIB_PTHREADS STREQUAL "" OR TOFFY_LOG4CPLUS_LIB_PTHREADS LESS 0)
+        message(WARNING
+            "log4cplus threading check skipped: could not locate the library file or nm. A "
+            "single-threaded log4cplus linked against threaded headers corrupts memory under "
+            "concurrent logging (toffy#16); check by hand with `nm -D <lib> | grep -c pthread`.")
+    elseif(TOFFY_LOG4CPLUS_HEADERS_THREADED AND TOFFY_LOG4CPLUS_LIB_PTHREADS EQUAL 0)
+        message(FATAL_ERROR
+            "log4cplus threading mismatch: the headers describe a THREADED backend, but the library "
+            "${TOFFY_LOG4CPLUS_LIBFILE} references no pthread symbols at all — it was "
+            "built with LOG4CPLUS_SINGLE_THREADED=ON. Compiling as threaded against it is a data race "
+            "inside the logger and corrupts the heap as soon as two threads log at once (measured: "
+            "torn log output, then SIGSEGV/SIGABRT in _int_free — toffy#16). Install or point CMake "
+            "at a threaded log4cplus. Define LOG4CPLUS_SINGLE_THREADED, and serialise logging "
+            "yourself, only if this process really is single-threaded. Last resort: "
+            "-DTOFFY_SKIP_LOG4CPLUS_THREAD_CHECK=ON.")
+    elseif(NOT TOFFY_LOG4CPLUS_HEADERS_THREADED AND TOFFY_LOG4CPLUS_LIB_PTHREADS GREATER 0)
+        message(WARNING
+            "log4cplus threading mismatch the other way: the library at ${TOFFY_LOG4CPLUS_LIBDIR} is "
+            "threaded (${TOFFY_LOG4CPLUS_LIB_PTHREADS} pthread symbols) but the headers define "
+            "LOG4CPLUS_SINGLE_THREADED, so every lock is compiled away in this build and concurrent "
+            "logging will race. Drop that define (or the pkg-config flags that carry it).")
+    else()
+        message(STATUS "log4cplus threading: headers threaded=${TOFFY_LOG4CPLUS_HEADERS_THREADED}, "
+                       "library pthread symbols=${TOFFY_LOG4CPLUS_LIB_PTHREADS} — consistent")
+    endif()
+endif()
 
 # PCL
 if(NOT WITHOUT_PCL)
@@ -751,11 +883,17 @@ install(
 
 #Install
 #if( NOT BUILD_STATIC)
+# There used to be a stray `INCLUDES` on the LIBRARY line here; CMake then
+# parsed the following token as the include-dir argument and every consumer's
+# exported INTERFACE_INCLUDE_DIRECTORIES gained a literal "${_IMPORT_PREFIX}/
+# DESTINATION" entry — a nonexistent path that CMake rejects at generate time
+# (reproduced with a 10-line project). The INCLUDES DESTINATION below is the
+# real one.
 install(
     TARGETS ${PROJECT_NAME}
     EXPORT ${targets_export_name} 
     LIBRARY
-        DESTINATION "${INSTALL_LIB_DIR}" COMPONENT library INCLUDES NAMELINK_SKIP
+        DESTINATION "${INSTALL_LIB_DIR}" COMPONENT library NAMELINK_SKIP
     ARCHIVE
         DESTINATION lib
     RUNTIME
